@@ -419,18 +419,17 @@ static void loadJreNativeLibs(const std::string &jvmHome, const std::string &jvm
 static void runPojavLaunch(LaunchJob *job) {
     JavaVM *artVm = g_artVm;
     bool attached = false;
-    void *envPtr = nullptr;
-    if (!artVm || artVm->GetEnv(&envPtr, JNI_VERSION_1_6) != JNI_OK || !envPtr) {
-        // AttachCurrentThread diberi void** agar kompatibel dengan jni.h Android
-        // maupun JDK (keduanya punya bentuk void**).
-        envPtr = nullptr;
-        if (!artVm || artVm->AttachCurrentThread(&envPtr, nullptr) != JNI_OK || !envPtr) {
+    // Di NDK modern (jni.h), GetEnv & AttachCurrentThread meminta JNIEnv**
+    // (bukan void** seperti di JDK lama) - jadi variabelnya JNIEnv*.
+    JNIEnv *artEnv = nullptr;
+    if (!artVm || artVm->GetEnv(&artEnv, JNI_VERSION_1_6) != JNI_OK || !artEnv) {
+        artEnv = nullptr;
+        if (!artVm || artVm->AttachCurrentThread(&artEnv, nullptr) != JNI_OK || !artEnv) {
             finishRun("GAGAL: thread game tidak bisa menempel ke ART");
             return;
         }
         attached = true;
     }
-    JNIEnv *artEnv = (JNIEnv *) envPtr;
 
     applyEnv(job->envVec);
 
