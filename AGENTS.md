@@ -11,7 +11,7 @@ versi, atau keputusan teknis penting.**
   Kotlin + Jetpack Compose. Gaya PojavLauncher, tanpa root, semua perubahan bisa
   dibalik (tidak mengubah file sistem).
 - **Target pengguna**: HP Android 10+ (minSdk 26, targetSdk 28, compileSdk 35).
-- **Versi saat ini**: `0.9.21` (versionCode 32) — lihat `app/build.gradle.kts`.
+- **Versi saat ini**: `0.9.22` (versionCode 33) — lihat `app/build.gradle.kts`.
 - **Fitur utama**: Instance Manager, unduh Minecraft resmi dari Mojang (client,
   assets, libraries, natives), Modrinth (cari + unduh mod), background dinamis +
   palet warna, pemutar musik (Media3), overlay kontrol sentuh ala Bedrock,
@@ -291,6 +291,8 @@ Lokasi data runtime: `filesDir/runtime/` (`jre17/`, `lwjgl-bridge/`,
 - 0.9.20/31: runtime Pojav DIBUNDEL di APK — assets/pojav-runtime/ berisi hasil ekstrak PojavLauncher.apk resmi gladiolus milik pengguna: lib/arm64-v8a/*.so (libpojavexec, libgl4es_114, LWJGL, OpenAL, freetype, OSMesa, dll; 21 file), jars/lwjgl-glfw-classes.jar, jre21/universal.tar.xz + bin-arm64.tar.xz. PojavRuntimeInstaller.installBundledRuntime(context) menyalin bridge + mengekstrak JRE21 ke runtime/ sekali (marker .bundled-pojav-v1), isJre21Installed() memeriksa lib/<arch>/server/libjvm.so; RuntimeManager memilih JVM sesuai javaVersion vs requiredJava (JRE21 untuk MC ≥1.20.5, JRE17 untuk lainnya) + LD_LIBRARY_PATH/java.library.path ikut lib/<arch>; axel_bridge.cpp: listSubDirs + loadJreNativeLibs memuat lib/<arch>/{,jli,server}, kandidat libjvm.so mencakup lib/aarch64|arm|amd64/server, jvmDir dari parent jvmLib; GameLaunchPanel.autoPrepareRuntime mencoba runtime bawaan dulu (offline) baru unduh GitHub bila kurang. Runtime bawaan hanya arm64-v8a; ABI lain jatuh ke unduhan APK penuh. Cek kurung stripper: seimbang.
 
 - 0.9.21/32: bundel JRE17 juga — assets/pojav-runtime/jre17/ (universal.tar.xz + bin-arm64.tar.xz dari components/jre-new Pojav, Java 17.0.14). installBundledRuntime kini mengekstrak JRE17 ke runtime/jre17 DAN JRE21 ke runtime/jre21 (marker .bundled-pojav-v2), plus helper isJre17Installed; RuntimeManager memilih JRE17 untuk MC yang butuh ≤17 dan JRE21 untuk ≥21. Cek kurung stripper: seimbang.
+
+- 0.9.22/33: fix compile CI 0.9.21 — jre17Dir (tidak ada) diganti jreDir pada ekstraksi JRE17 bawaan.
 
 ## 9. Alur Update di Folder Lokal
 

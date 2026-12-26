@@ -170,12 +170,12 @@ class PojavRuntimeInstaller(
             assets.open("pojav-runtime/jre17/universal.tar.xz").buffered(64 * 1024).use { inp ->
                 FileOutputStream(uni17).use { out -> inp.copyTo(out, 64 * 1024) }
             }
-            extractTarXz(uni17, jre17Dir); uni17.delete()
+            extractTarXz(uni17, jreDir); uni17.delete()
             val bin17 = File(runtimeRoot, "jre17/bin.tar.xz.tmp").apply { parentFile?.mkdirs() }
             assets.open("pojav-runtime/jre17/bin-arm64.tar.xz").buffered(64 * 1024).use { inp ->
                 FileOutputStream(bin17).use { out -> inp.copyTo(out, 64 * 1024) }
             }
-            extractTarXz(bin17, jre17Dir); bin17.delete()
+            extractTarXz(bin17, jreDir); bin17.delete()
         } catch (e: Exception) {
             Log.w("AxelPojav", "installBundledRuntime gagal: $e")
             // Jangan tulis marker: percobaan berikutnya (autoPrepare / unduh manual) masih bisa.
