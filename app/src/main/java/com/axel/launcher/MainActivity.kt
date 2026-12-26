@@ -347,6 +347,7 @@ private fun AxelAppRoot(app: AxelApplication) {
                                 state = state,
                                 mojangClient = app.mojangClient,
                                 modLoaderClient = app.modLoaderClient,
+                                modrinthClient = app.modrinthClient,
                                 minecraftRoot = app.minecraftRoot,
                                 repo = app.instanceRepository,
                                 onPlayInstance = { inst -> vm.select(inst.id); tab = MainTab.PLAY },
@@ -445,6 +446,7 @@ private fun AxelHome(
     state: com.axel.launcher.feature.instance.InstanceUiState,
     mojangClient: com.axel.launcher.feature.minecraft.MojangClient,
     modLoaderClient: com.axel.launcher.feature.launch.ModLoaderClient,
+    modrinthClient: com.axel.launcher.feature.modrinth.ModrinthClient,
     minecraftRoot: java.io.File,
     repo: com.axel.launcher.feature.instance.InstanceRepository,
     onPlayInstance: (com.axel.launcher.feature.instance.Instance) -> Unit,
@@ -501,7 +503,7 @@ private fun AxelHome(
             if (showCreate) {
                 CreateInstanceWizard(
                     mojang = mojangClient, loaderClient = modLoaderClient,
-                    modrinth = app.modrinthClient,
+                    modrinth = modrinthClient,
                     minecraftRoot = minecraftRoot, repo = repo,
                     onDone = { inst -> vm.select(inst.id); vm.refresh(); showCreate = false },
                     onDismiss = { showCreate = false; vm.refresh() },

@@ -11,7 +11,7 @@ versi, atau keputusan teknis penting.**
   Kotlin + Jetpack Compose. Gaya PojavLauncher, tanpa root, semua perubahan bisa
   dibalik (tidak mengubah file sistem).
 - **Target pengguna**: HP Android 10+ (minSdk 26, targetSdk 28, compileSdk 35).
-- **Versi saat ini**: `0.9.12` (versionCode 23) — lihat `app/build.gradle.kts`.
+- **Versi saat ini**: `0.9.13` (versionCode 24) — lihat `app/build.gradle.kts`.
 - **Fitur utama**: Instance Manager, unduh Minecraft resmi dari Mojang (client,
   assets, libraries, natives), Modrinth (cari + unduh mod), background dinamis +
   palet warna, pemutar musik (Media3), overlay kontrol sentuh ala Bedrock,
@@ -273,6 +273,8 @@ Lokasi data runtime: `filesDir/runtime/` (`jre17/`, `lwjgl-bridge/`,
 - 0.9.11/22: popup wizard instance lebih compact (lebar 72%->54%, tinggi 88%->80%, padding 16->10dp, spacer rapat, list versi max 300->190dp & loader 260->168dp, item padding 12x8->10x5dp) + teks versi Minecraft/loader dibuat tegas (selalu Bold bodyMedium onSurface, kartu terpilih memakai primaryContainer/onPrimaryContainer, info jumlah versi SemiBold onSurface) + warna dasar cabang gelap diganti hitam agak terang/abu-hitam (#0B0F14/#12181F -> #232A31/#272F38, surfaceVariant #39434F; fallback, ekstraksi, dynamic). Cek kurung stripper: seimbang.
 
 - 0.9.12/23: struktur popup wizard instance diubah jadi form satu layar TIPE VERSI (release/snapshot/old_beta/old_alpha/semua) -> VERSION (cari + daftar pilihan, pilih langsung memuat loader kompatibel) -> LOADER (Vanilla/Fabric/Forge/NeoForge/Quilt + daftar versi kompatibel) -> MODPACK source Modrinth (ModrinthClient.searchModpacks facet project_type:modpack; CONFIRM mengunduh .mrpack kompatibel via downloadLatestModpackFile ke game/modpacks/, SHA-1 streaming, tidak diekstrak otomatis) -> nama/RAM/resolusi ringkas -> tombol CONFIRM penuh + ringkasan pilihan. Wizard kini menerima ModrinthClient (app.modrinthClient diteruskan MainActivity). Langkah unduh tetap di popup yang sama setelah CONFIRM.
+
+- 0.9.13/24: fix compile CI 0.9.12 — `app` tidak ada di scope AxelHome, jadi ModrinthClient sekarang diteruskan sebagai parameter `modrinthClient` AxelHome (dari app.modrinthClient di pemanggil) lalu ke CreateInstanceWizard(modrinth = modrinthClient). Cek kurung MainActivity seimbang.
 
 ## 9. Alur Update di Folder Lokal
 
