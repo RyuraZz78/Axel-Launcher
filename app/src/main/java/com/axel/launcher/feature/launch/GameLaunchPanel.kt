@@ -41,6 +41,8 @@ fun GameLaunchPanel(
     username: String = "Steve",
     controlTheme: OverlayTheme = OverlayTheme.Minimal,
     controlFeatures: Set<OverlayFeature> = OverlayFeature.entries.toSet(),
+    autoPlay: Boolean = false,
+    onAutoPlayConsumed: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -48,7 +50,8 @@ fun GameLaunchPanel(
     var status by remember(instance?.id, instance?.minecraftVersion) { mutableStateOf<RuntimeStatus?>(null) }
     var checking by remember(instance?.id) { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
-    var showGame by remember { mutableStateOf(false) }
+    var showGame by remember(instance?.id) { mutableStateOf(autoPlay) }
+    var consumedAutoPlay by remember(instance?.id) { mutableStateOf(false) }
     var importing by remember { mutableStateOf(false) }
     var jreProgress by remember { mutableStateOf<Float?>(null) } // null=idle, -1=ukuran tak diketahui
 
@@ -175,6 +178,15 @@ fun GameLaunchPanel(
     }
 
     LaunchedEffect(instance?.id, instance?.minecraftVersion) { refresh() }
+    // autoPlay dari wizard: begitu status terkonfirmasi playable, game dibuka
+    // langsung; bila ada yang kurang, panel tetap di tab Mainkan dengan tombol
+    // unduh/impor yang belum terpasang (jujur, tidak berpura-pura bisa main).
+    LaunchedEffect(autoPlay, status?.playable, instance?.id) {
+        if (autoPlay && !consumedAutoPlay && instance != null) {
+            if (status?.playable == true) { showGame = true; consumedAutoPlay = true; onAutoPlayConsumed() }
+            else if (status != null) { consumedAutoPlay = true; onAutoPlayConsumed() }
+        }
+    }
 
     Card(
         modifier = modifier.fillMaxWidth(),

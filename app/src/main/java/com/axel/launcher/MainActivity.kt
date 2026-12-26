@@ -175,6 +175,8 @@ private fun AxelAppRoot(app: AxelApplication) {
         )
         val state by vm.state.collectAsStateWithLifecycle()
         var tab by remember { mutableStateOf(MainTab.INSTANCE) }
+        // Instance yang baru selesai dibuat wizard -> panel Mainkan langsung membuka game.
+        var autoPlayInstanceId by remember { mutableStateOf<String?>(null) }
         val plan by app.optimizationEngine.plan.collectAsStateWithLifecycle()
         val perf by app.optimizationEngine.performanceMonitor.snapshot.collectAsStateWithLifecycle()
 
@@ -375,6 +377,7 @@ private fun AxelAppRoot(app: AxelApplication) {
                                 minecraftRoot = app.minecraftRoot,
                                 repo = app.instanceRepository,
                                 onPlayInstance = { inst -> vm.select(inst.id); tab = MainTab.PLAY },
+                                onCreated = { inst -> vm.select(inst.id); autoPlayInstanceId = inst.id; tab = MainTab.PLAY },
                                 onOptimizeSelected = {
                                     val inst = state.instances.firstOrNull { it.id == state.selectedId }
                                     if (inst != null) scope.launch {
@@ -403,6 +406,8 @@ private fun AxelAppRoot(app: AxelApplication) {
                                 username = playerName,
                                 controlTheme = rememberControlTheme(context),
                                 controlFeatures = rememberControlFeatures(context),
+                                autoPlay = autoPlayInstanceId == state.selectedId,
+                                onAutoPlayConsumed = { autoPlayInstanceId = null },
                             )
                             MainTab.CONTROLS -> ControlSettingsPanel()
                             MainTab.SETTINGS -> SettingsPanel(
@@ -657,6 +662,7 @@ private fun AxelHome(
     minecraftRoot: java.io.File,
     repo: com.axel.launcher.feature.instance.InstanceRepository,
     onPlayInstance: (com.axel.launcher.feature.instance.Instance) -> Unit,
+    onCreated: (com.axel.launcher.feature.instance.Instance) -> Unit = {},
     onOptimizeSelected: () -> Unit = {},
 ) {
     var showCreate by remember { mutableStateOf(false) }
@@ -712,7 +718,7 @@ private fun AxelHome(
                     mojang = mojangClient, loaderClient = modLoaderClient,
                     modrinth = modrinthClient,
                     minecraftRoot = minecraftRoot, repo = repo,
-                    onDone = { inst -> vm.select(inst.id); vm.refresh(); showCreate = false },
+                    onDone = { inst -> vm.select(inst.id); vm.refresh(); showCreate = false; onCreated(inst) },
                     onDismiss = { showCreate = false; vm.refresh() },
                 )
             }
