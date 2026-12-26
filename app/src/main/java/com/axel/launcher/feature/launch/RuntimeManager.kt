@@ -83,9 +83,9 @@ class RuntimeManager(
         val jar = File(versionDir, "$versionId.jar")
         val versionJson = File(versionDir, "$versionId.json")
         val assetsDir = File(File(minecraftRoot, "assets"), "objects")
-        val libsDir = File(File(minecraftRoot, "libraries"))
+        val libsDir = File(minecraftRoot, "libraries")
         val nativesOk = run {
-            val natives = File(File(versionDir, "natives-linux"))
+            val natives = File(versionDir, "natives-linux")
             natives.exists() && natives.listFiles()?.any { it.extension.lowercase() == "jar" } == true
         }
         val assetsOk = assetsDir.listFiles()?.any { it.isDirectory && it.listFiles()?.isNotEmpty() == true } == true

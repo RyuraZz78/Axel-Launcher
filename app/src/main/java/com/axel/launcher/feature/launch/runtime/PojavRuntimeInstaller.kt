@@ -117,7 +117,7 @@ class PojavRuntimeInstaller(
 
     /**
      * Impor APK PojavLauncher resmi (file .apk yang Anda unduh dari rilis Pojav):
-     *  - lib/<abi>/*.so       -> runtime/lwjgl-bridge/      (datar; semua .so ABI perangkat)
+     *  - lib/<abi>/ (file .so) -> runtime/lwjgl-bridge/  (datar; semua .so ABI perangkat)
      *  - assets/components/lwjgl3/lwjgl-glfw-classes.jar
      *                         -> runtime/lwjgl-bridge/jars/ (LWJGL fork sisi JRE)
      *
