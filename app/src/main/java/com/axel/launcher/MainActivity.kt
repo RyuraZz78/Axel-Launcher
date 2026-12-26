@@ -960,12 +960,12 @@ private fun SettingsPanel(
     onOverlayFeaturesChanged: (Set<OverlayFeature>) -> Unit,
 ) {
     val sectionShape = RoundedCornerShape(18.dp)
-    fun cardColors() = CardDefaults.cardColors(
+    val cardColors = CardDefaults.cardColors(
         containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f)
     )
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         // ── Akun & tampilan ──
-        Card(Modifier.fillMaxWidth(), shape = sectionShape, colors = cardColors()) {
+        Card(Modifier.fillMaxWidth(), shape = sectionShape, colors = cardColors) {
             Column(Modifier.padding(14.dp)) {
                 Text("⚙ Setting", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(6.dp))
@@ -983,7 +983,7 @@ private fun SettingsPanel(
         // ── Resolusi game ──
         var wDraft by remember(launchSettings.windowWidth) { mutableStateOf(launchSettings.windowWidth.toString()) }
         var hDraft by remember(launchSettings.windowHeight) { mutableStateOf(launchSettings.windowHeight.toString()) }
-        Card(Modifier.fillMaxWidth(), shape = sectionShape, colors = cardColors()) {
+        Card(Modifier.fillMaxWidth(), shape = sectionShape, colors = cardColors) {
             Column(Modifier.padding(14.dp)) {
                 Text("Resolusi Game", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(2.dp))
@@ -1027,7 +1027,7 @@ private fun SettingsPanel(
         Spacer(Modifier.height(10.dp))
 
         // ── Batas FPS ──
-        Card(Modifier.fillMaxWidth(), shape = sectionShape, colors = cardColors()) {
+        Card(Modifier.fillMaxWidth(), shape = sectionShape, colors = cardColors) {
             Column(Modifier.padding(14.dp)) {
                 Text("Batas FPS", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(2.dp))
@@ -1055,7 +1055,7 @@ private fun SettingsPanel(
         Spacer(Modifier.height(10.dp))
 
         // ── Renderer ──
-        Card(Modifier.fillMaxWidth(), shape = sectionShape, colors = cardColors()) {
+        Card(Modifier.fillMaxWidth(), shape = sectionShape, colors = cardColors) {
             Column(Modifier.padding(14.dp)) {
                 Text("Renderer Grafis", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(6.dp))
@@ -1078,7 +1078,7 @@ private fun SettingsPanel(
         Spacer(Modifier.height(10.dp))
 
         // ── Kustomisasi kontrol sentuh ──
-        Card(Modifier.fillMaxWidth(), shape = sectionShape, colors = cardColors()) {
+        Card(Modifier.fillMaxWidth(), shape = sectionShape, colors = cardColors) {
             Column(Modifier.padding(14.dp)) {
                 ControlPanel(
                     theme = overlayTheme,

@@ -70,7 +70,7 @@ fun TouchOverlay(
         // Hotbar akses cepat (slot 1-9) — bisa ditekan, slot aktif menyala.
         if (OverlayFeature.HOTBAR in visibleFeatures) {
             var selectedSlot by remember { mutableStateOf(1) }
-            val hbLayout = theme.layoutOf(OverlayFeature.HOTBAR)
+            val hbLayout = theme.layoutFor(OverlayFeature.HOTBAR)
             Column(Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 if (onMove != null) {
                     Text(
