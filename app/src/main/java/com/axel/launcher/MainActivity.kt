@@ -7,6 +7,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -73,13 +74,64 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class MainTab(val label: String, val icon: String) {
-    INSTANCE("Instance", "🎮"),
-    DASHBOARD("Dashboard", "📊"),
-    MUSIC("Music Player", "🎵"),
-    CONTROLS("Kontrol", "🕹"),
-    PLAY("Mainkan", "▶"),
-    SETTINGS("Setting", "⚙"),
+private enum class MainTab(val label: String) {
+    INSTANCE("Instance"),
+    DASHBOARD("Dashboard"),
+    MUSIC("Music"),
+    CONTROLS("Kontrol"),
+    PLAY("Mainkan"),
+    SETTINGS("Setting"),
+}
+
+/** Ikon sidebar minimalis: digambar garis (bukan emoji berwarna) agar rapi & tema-aware. */
+@Composable
+private fun RailIcon(tab: MainTab, active: Boolean) {
+    val c = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+    val w = if (active) 2.6f else 2f
+    Canvas(Modifier.size(24.dp)) {
+        val s = size.minDimension
+        val cx = size.width / 2f; val cy = size.height / 2f
+        fun line(x1: Float, y1: Float, x2: Float, y2: Float) =
+            drawLine(c, androidx.compose.ui.geometry.Offset(x1 * s, y1 * s), androidx.compose.ui.geometry.Offset(x2 * s, y2 * s), strokeWidth = w * density)
+        fun circ(x: Float, y: Float, r: Float, fill: Boolean = false) =
+            drawCircle(c, radius = r * s, center = androidx.compose.ui.geometry.Offset(x * s, y * s), style = if (fill) androidx.compose.ui.graphics.drawscope.Fill else androidx.compose.ui.graphics.drawscope.Stroke(w * density))
+        fun rect(x: Float, y: Float, ww: Float, hh: Float, fill: Boolean = false) =
+            drawRect(c, topLeft = androidx.compose.ui.geometry.Offset(x * s, y * s), size = androidx.compose.ui.geometry.Size(ww * s, hh * s), style = if (fill) androidx.compose.ui.graphics.drawscope.Fill else androidx.compose.ui.graphics.drawscope.Stroke(w * density))
+        when (tab) {
+            // Instance: kubus blok isometrik
+            MainTab.INSTANCE -> {
+                rect(0.26f, 0.24f, 0.48f, 0.48f); line(0.26f, 0.36f, 0.74f, 0.36f); line(0.38f, 0.24f, 0.38f, 0.36f); line(0.62f, 0.60f, 0.62f, 0.72f)
+            }
+            // Dashboard: garis grafik naik
+            MainTab.DASHBOARD -> {
+                line(0.18f, 0.30f, 0.38f, 0.48f); line(0.38f, 0.48f, 0.55f, 0.28f); line(0.55f, 0.28f, 0.82f, 0.42f); line(0.15f, 0.78f, 0.85f, 0.78f)
+            }
+            // Music: not balok
+            MainTab.MUSIC -> {
+                rect(0.28f, 0.52f, 0.18f, 0.30f, fill = true); line(0.46f, 0.58f, 0.46f, 0.24f); rect(0.46f, 0.24f, 0.28f, 0.14f, fill = true)
+            }
+            // Kontrol: d-pad + tombol
+            MainTab.CONTROLS -> {
+                line(0.30f, 0.18f, 0.30f, 0.42f); line(0.18f, 0.30f, 0.42f, 0.30f); circ(0.68f, 0.30f, 0.055f, fill = true); circ(0.68f, 0.68f, 0.055f, fill = true)
+            }
+            // Mainkan: segitiga play
+            MainTab.PLAY -> {
+                drawPath(androidx.compose.ui.graphics.Path().apply {
+                    moveTo(0.34f * s, 0.24f * s); lineTo(0.76f * s, 0.50f * s); lineTo(0.34f * s, 0.76f * s); close()
+                }, c, style = androidx.compose.ui.graphics.drawscope.Stroke(w * density))
+            }
+            // Setting: gear dari lingkaran + jari
+            MainTab.SETTINGS -> {
+                circ(cx / s, cy / s, 0.14f); circ(cx / s, cy / s, 0.05f, fill = true)
+                for (a in 0 until 6) {
+                    val ang = (a * 60.0) * (Math.PI / 180.0)
+                    val x1 = cx / s + (0.20f * kotlin.math.cos(ang)).toFloat(); val y1 = cy / s + (0.20f * kotlin.math.sin(ang)).toFloat()
+                    val x2 = cx / s + (0.32f * kotlin.math.cos(ang)).toFloat(); val y2 = cy / s + (0.32f * kotlin.math.sin(ang)).toFloat()
+                    line(x1, y1, x2, y2)
+                }
+            }
+        }
+    }
 }
 
 private val QUOTES = listOf(
@@ -177,7 +229,7 @@ private fun AxelAppRoot(app: AxelApplication) {
                         fontWeight = FontWeight.Bold,
                     )
                 } else {
-                    RailButton("←", "Back", selected = false) {
+                    RailButton(MainTab.INSTANCE, selected = false) {
                         tab = MainTab.INSTANCE
                     }
                 }
@@ -190,10 +242,10 @@ private fun AxelAppRoot(app: AxelApplication) {
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     MainTab.entries.filter { it != MainTab.SETTINGS }.forEach { t ->
-                        RailButton(t.icon, t.label, selected = tab == t) { tab = t }
+                        RailButton(t, selected = tab == t) { tab = t }
                         Spacer(Modifier.height(6.dp))
                     }
-                    RailButton(MainTab.SETTINGS.icon, MainTab.SETTINGS.label, selected = tab == MainTab.SETTINGS) {
+                    RailButton(MainTab.SETTINGS, selected = tab == MainTab.SETTINGS) {
                         tab = MainTab.SETTINGS
                     }
                 }
@@ -226,26 +278,7 @@ private fun AxelAppRoot(app: AxelApplication) {
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                     ) {
-                        Box(
-                            Modifier.size(92.dp).clip(CircleShape)
-                                .background(
-                                    Brush.linearGradient(
-                                        listOf(
-                                            MaterialTheme.colorScheme.primary,
-                                            MaterialTheme.colorScheme.secondary,
-                                        )
-                                    )
-                                )
-                                .border(2.dp, MaterialTheme.colorScheme.primary, CircleShape),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                playerName.trim().firstOrNull()?.uppercase() ?: "S",
-                                style = MaterialTheme.typography.displayMedium,
-                                color = MaterialTheme.colorScheme.onPrimary,
-                                fontWeight = FontWeight.Bold,
-                            )
-                        }
+                        PlayerSkin(playerName)
                         Spacer(Modifier.height(10.dp))
                         Text(playerName, style = MaterialTheme.typography.titleMedium)
                         Text("Offline Account", style = MaterialTheme.typography.bodySmall,
@@ -325,18 +358,7 @@ private fun AxelAppRoot(app: AxelApplication) {
                             color = MaterialTheme.colorScheme.onSurface,
                             fontWeight = FontWeight.Bold,
                         )
-                        Spacer(Modifier.weight(1f))
-                        AssistChip(
-                            onClick = { pickBackground.launch(arrayOf("image/*", "video/*")) },
-                            label = { Text("🖼 Background") },
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        if (bgSource != null) {
-                            AssistChip(
-                                onClick = { app.backgroundSettings.updateSource(null) },
-                                label = { Text("Hapus BG") },
-                            )
-                        }
+
                     }
                     Spacer(Modifier.height(10.dp))
 
@@ -424,7 +446,45 @@ private fun AxelAppRoot(app: AxelApplication) {
 }
 
 @Composable
-private fun RailButton(icon: String, label: String, selected: Boolean, onClick: () -> Unit) {
+/**
+ * Skin player ala Minecraft (bloky, digambar Canvas) yang diturunkan dari
+ * nama akun: warna kulit/rambut/baju/celana stabil per nama (hash), jadi
+ * tiap akun punya tampilan sendiri tanpa perlu file skin eksternal.
+ * Kepala: kulit + rambut atas/samping + mata & mulut. Badan: baju dengan
+ * garis lengan, celana, dan sepatu.
+ */
+@Composable
+private fun PlayerSkin(playerName: String) {
+    val seed = remember(playerName) { playerName.trim().lowercase().hashCode() }
+    fun pick(colors: List<Color>): Color = colors[((seed % colors.size) + colors.size) % colors.size]
+    val skin = pick(listOf(Color(0xFFF1C27D), Color(0xFFE0AC69), Color(0xFFC68642), Color(0xFF8D5524), Color(0xFFFFDBAC)))
+    val hair = pick(listOf(Color(0xFF3B2A20), Color(0xFF6B4423), Color(0xFF1A1A1A), Color(0xFFB5533C), Color(0xFFC9A227)))
+    val shirt = pick(listOf(Color(0xFF2E7D6B), Color(0xFF3A6EA5), Color(0xFF8E44AD), Color(0xFFC0392B), Color(0xFFD68910)))
+    val pants = pick(listOf(Color(0xFF34495E), Color(0xFF2C3E50), Color(0xFF6E5100), Color(0xFF4A235A)))
+    val dark = MaterialTheme.colorScheme.onSurface
+    Canvas(Modifier.size(width = 92.dp, height = 128.dp)) {
+        val w = size.width; val hh = size.height
+        fun rect(x: Float, y: Float, rw: Float, rh: Float, col: Color) =
+            drawRect(col, topLeft = androidx.compose.ui.geometry.Offset(x * w, y * hh), size = androidx.compose.ui.geometry.Size(rw * w, rh * hh))
+        // Kepala (kulit) + rambut atas & belakang + mata + mulut
+        rect(0.28f, 0.02f, 0.44f, 0.34f, skin)
+        rect(0.28f, 0.02f, 0.44f, 0.10f, hair); rect(0.28f, 0.02f, 0.06f, 0.20f, hair); rect(0.66f, 0.02f, 0.06f, 0.20f, hair)
+        rect(0.36f, 0.20f, 0.07f, 0.05f, Color.White); rect(0.57f, 0.20f, 0.07f, 0.05f, Color.White)
+        rect(0.385f, 0.215f, 0.035f, 0.035f, dark); rect(0.595f, 0.215f, 0.035f, 0.035f, dark)
+        rect(0.46f, 0.29f, 0.08f, 0.025f, dark)
+        // Badan (baju) + lengan
+        rect(0.34f, 0.36f, 0.32f, 0.34f, shirt)
+        rect(0.24f, 0.36f, 0.10f, 0.30f, shirt); rect(0.66f, 0.36f, 0.10f, 0.30f, shirt)
+        rect(0.24f, 0.60f, 0.10f, 0.06f, skin); rect(0.66f, 0.60f, 0.10f, 0.06f, skin)
+        // Celana + sepatu
+        rect(0.36f, 0.70f, 0.13f, 0.22f, pants); rect(0.51f, 0.70f, 0.13f, 0.22f, pants)
+        rect(0.36f, 0.92f, 0.13f, 0.06f, dark); rect(0.51f, 0.92f, 0.13f, 0.06f, dark)
+        // Outline tipis agar bentuk terbaca di background apa pun
+        drawRect(dark.copy(alpha = 0.35f), topLeft = androidx.compose.ui.geometry.Offset(0.28f * w, 0.02f * hh), size = androidx.compose.ui.geometry.Size(0.44f * w, 0.34f * hh), style = androidx.compose.ui.graphics.drawscope.Stroke(1.5f * density))
+    }
+}
+
+private fun RailButton(tab: MainTab, selected: Boolean, onClick: () -> Unit) {
     Column(
         Modifier.width(56.dp).clip(RoundedCornerShape(14.dp))
             .background(if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
@@ -432,9 +492,8 @@ private fun RailButton(icon: String, label: String, selected: Boolean, onClick: 
             .padding(vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(icon, style = MaterialTheme.typography.titleMedium,
-            color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface)
-        Text(label, style = MaterialTheme.typography.labelSmall,
+        RailIcon(tab, selected)
+        Text(tab.label, style = MaterialTheme.typography.labelSmall,
             color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
