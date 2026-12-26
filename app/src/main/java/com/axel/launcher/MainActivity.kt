@@ -496,15 +496,17 @@ private fun AxelHome(
             state.ramWarning?.let { Text(it, color = MaterialTheme.colorScheme.errorContainer, style = MaterialTheme.typography.bodySmall); Spacer(Modifier.height(6.dp)) }
             state.error?.let { Text(it, color = MaterialTheme.colorScheme.errorContainer, style = MaterialTheme.typography.bodySmall); Spacer(Modifier.height(6.dp)) }
 
+            // Wizard kini popup tengah layar (Dialog di dalam CreateInstanceWizard);
+            // daftar instance tetap tampil di belakangnya.
             if (showCreate) {
                 CreateInstanceWizard(
                     mojang = mojangClient, loaderClient = modLoaderClient,
                     minecraftRoot = minecraftRoot, repo = repo,
                     onDone = { inst -> vm.select(inst.id); vm.refresh(); showCreate = false },
                     onDismiss = { showCreate = false; vm.refresh() },
-                    modifier = Modifier.fillMaxWidth().weight(1f),
                 )
-            } else if (state.instances.isEmpty() && !state.loading) {
+            }
+            if (state.instances.isEmpty() && !state.loading) {
                 Text("Belum ada instance. Ketuk + untuk membuka wizard pembuatan (versi Mojang resmi + loader, diunduh sungguhan).",
                     style = MaterialTheme.typography.bodyMedium, color = Color.White)
             } else {
