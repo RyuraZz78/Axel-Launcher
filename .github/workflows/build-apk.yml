@@ -52,8 +52,14 @@ jobs:
           SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | head -n 1)"
           echo "Using sdkmanager: $SDKMANAGER"
           yes | "$SDKMANAGER" --licenses > /dev/null || true
+          # PERHATIAN: NDK r26d yang benar adalah 26.3.11579264 (berakhiran 264).
+          # Angka 265 yang dipakai sebelumnya tidak ada di repository Google,
+          # sehingga sdkmanager gagal: "Failed to find package 'ndk;26.3.11579265'".
           "$SDKMANAGER" "platform-tools" "platforms;android-35" "build-tools;35.0.0" \
-            "ndk;26.3.11579265" "cmake;3.22.1"
+            "ndk;26.3.11579264" "cmake;3.22.1"
+          test -d "$ANDROID_HOME/ndk/26.3.11579264" || { echo "ERROR: NDK 26.3.11579264 tidak terpasang"; exit 1; }
+          test -d "$ANDROID_HOME/cmake/3.22.1" || { echo "ERROR: CMake 3.22.1 tidak terpasang"; exit 1; }
+          echo "OK: platform-35, NDK 26.3.11579264, CMake 3.22.1 terpasang."
 
       - name: Generate Gradle wrapper if missing
         uses: gradle/actions/setup-gradle@v4

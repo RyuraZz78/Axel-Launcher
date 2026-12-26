@@ -8,6 +8,9 @@ plugins {
 android {
     namespace = "com.axel.launcher"
     compileSdk = 35
+    // Pin NDK secara eksplisit agar CI memakai versi yang sama persis.
+    // NDK r26d = 26.3.11579264 (bukan ...265; angka itu tidak ada di repo Google).
+    ndkVersion = "26.3.11579264"
 
     defaultConfig {
         applicationId = "com.axel.launcher"
@@ -17,8 +20,8 @@ android {
         // targetSdk >= 29. PojavLauncher memakai angka yang sama untuk alasan ini.
         // compileSdk tetap 35; APK ini di-sideload, bukan untuk Play Store.
         targetSdk = 28
-        versionCode = 11
-        versionName = "0.9.0"
+        versionCode = 12
+        versionName = "0.9.1"
         // Jembatan JNI (app/src/main/cpp): libaxelbridge.so dibangun dengan NDK.
         // OpenJDK-Android & bridge LWJGL tetap artefak terpisah yang dipasok ke
         // filesDir/runtime/ saat runtime — TIDAK dibundel di APK ini.
