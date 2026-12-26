@@ -421,6 +421,9 @@ class RuntimeManager(
             "AXEL_GAME_DIR" to gameDir.absolutePath,
             "AXEL_WINDOW_WIDTH" to w.toString(),
             "AXEL_WINDOW_HEIGHT" to h.toString(),
+            // Mesin peluncur utama Axel (JNI_CreateJavaVM + main langsung).
+            // "pojav" = paksa jalur cadangan VMLauncher (untuk diagnosis).
+            "AXEL_ENGINE" to "axel",
             "POJAV_NATIVEDIR" to lwjglDir.absolutePath,
             "JAVA_HOME" to jvmHome.absolutePath,
             "HOME" to gameDir.absolutePath,

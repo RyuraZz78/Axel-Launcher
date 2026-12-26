@@ -11,7 +11,7 @@ versi, atau keputusan teknis penting.**
   Kotlin + Jetpack Compose. Gaya PojavLauncher, tanpa root, semua perubahan bisa
   dibalik (tidak mengubah file sistem).
 - **Target pengguna**: HP Android 10+ (minSdk 26, targetSdk 28, compileSdk 35).
-- **Versi saat ini**: `0.9.22` (versionCode 33) — lihat `app/build.gradle.kts`.
+- **Versi saat ini**: `0.9.23` (versionCode 34) — lihat `app/build.gradle.kts`.
 - **Fitur utama**: Instance Manager, unduh Minecraft resmi dari Mojang (client,
   assets, libraries, natives), Modrinth (cari + unduh mod), background dinamis +
   palet warna, pemutar musik (Media3), overlay kontrol sentuh ala Bedrock,
@@ -79,7 +79,7 @@ README.md                            ringkasan arsitektur & catatan jujur
 PANDUAN-PUSH.md                      panduan unggah ke GitHub
 ```
 
-## 4. Arsitektur Peluncuran (v0.9.0, metode Pojav)
+## 4. Arsitektur Peluncuran (v0.9.23, mesin Axel + bridge Pojav)
 
 Lokasi data runtime: `filesDir/runtime/` (`jre17/`, `lwjgl-bridge/`,
 `lwjgl-bridge/jars/`). File game: `filesDir/...` sesuai `MojangClient`/panel.
@@ -115,7 +115,8 @@ Lokasi data runtime: `filesDir/runtime/` (`jre17/`, `lwjgl-bridge/`,
      --accessToken 0 --userType legacy --versionType release`.
    - env `AXEL_*` (kontrak dengan C++): `AXEL_RUNTIME_ROOT`, `AXEL_JVM_HOME`,
      `AXEL_LIB_DIR`, `AXEL_CLASSPATH`, `AXEL_MAIN_CLASS`, `AXEL_GAME_ARGS`
-     (baris dipisah `\n`), `AXEL_GAME_DIR`, `AXEL_WINDOW_WIDTH/HEIGHT`.
+     (baris dipisah `\n`), `AXEL_GAME_DIR`, `AXEL_WINDOW_WIDTH/HEIGHT`,
+     `AXEL_ENGINE=axel` ("pojav" = paksa jalur cadangan VMLauncher).
    - env proses Pojav: `JAVA_HOME`, `HOME`, `TMPDIR`, `LD_LIBRARY_PATH`,
      `LIBGL_MIPMAP/NOERROR/NOINTOVLHACK/NORMALIZE`, `LIBGL_ES=3`,
      `FORCE_VSYNC=false`, `POJAV_RENDERER=opengles3`, `AWTSTUB_WIDTH/HEIGHT`,
@@ -128,18 +129,27 @@ Lokasi data runtime: `filesDir/runtime/` (`jre17/`, `lwjgl-bridge/`,
      setLdLibraryPath`, `critical_send_*` → simpan `winW/winH` dari `AXEL_WINDOW_*`.
      Kelas `org.lwjgl.glfw.CallbackBridge` (di Java app) wajib ada dan tidak boleh
      di-obfuscate. `FindClass` harus berjalan di thread Java pemanggil.
-   - thread game `runPojavLaunch`: attach ART, `applyEnv` (semua env non-`AXEL_`),
-     `LD_LIBRARY_PATH` = `<jre>/lib/server:` + env Kotlin, `dlopen` libjli/libjvm
-     dan semua `.so` di `lib`, `lib/server`, `lib/jli`, `setupBridgeWindow(surface)`
-     (wajib; ANativeWindow dari SurfaceView), `chdir(gameDir)`, susun argv
-     `["java", jvmArgs..., "-cp", classpath, mainClass, gameArgs...]` →
-     `VMLauncher.launchJVM` (di dalamnya `JLI_Launch` membuat JVM di proses yang
-     sama; Pojav sendiri menaruh `"java"` di indeks 0 pada list argumennya).
-     `rc != 0` → status `GAGAL: JVM Minecraft berhenti dengan kode N`; `rc == 0`
-     → `SELESAI: ...`. Stdout/stderr JVM dialihkan ke logcat `AxelJvm` + file
+   - **MESIN AXEL (utama)** `runAxelLaunch`: thread game attach ART, `applyEnv`
+     (semua env non-`AXEL_`), `LD_LIBRARY_PATH` = folder libjvm + `<jre>/lib` +
+     lwjgl-bridge + env Kotlin, `setLdLibraryPath`, lalu `loadMinimalJreLibs`
+     (hanya libjli/libjava/libverify + libjvm; BUKAN semua .so),
+     `setupBridgeWindow(surface)`, `chdir(gameDir)`, susun opsi
+     `JNI_CreateJavaVM` dari jvmArgs AOE/Kotlin + `-Djava.class.path`
+     (classpath dari `AXEL_CLASSPATH`; `-cp`/dup java.class.path dibuang; jamin
+     java.home/java.library.path/os.name), `JNI_CreateJavaVM(ignoreUnrecognized)`,
+     lalu `FindClass(mainClass)` + `main(String[])` lewat JNI (`invokeMain`).
+     Tanpa lapisan VMLauncher/JLI_Launch. Sukses → `SELESAI: ... (mesin Axel)`.
+     Gagal membuat JVM → fallback otomatis ke VMLauncher Pojav (di bawah).
+   - **JALUR CADANGAN POJAV** `runPojavLaunch`/`launchViaPojav` (dipakai bila
+     `JNI_CreateJavaVM` gagal atau `AXEL_ENGINE=pojav`): muat semua .so JRE
+     (`loadJreNativeLibs`), argv `["java", jvmArgs..., "-cp", classpath,
+     mainClass, gameArgs...]` → `VMLauncher.launchJVM` (`JLI_Launch`).
+     `rc != 0` → `GAGAL: JVM Minecraft berhenti dengan kode N`.
+     Stdout/stderr JVM dialihkan sekali ke logcat `AxelJvm` + file
      `logs/axel-jvm.log` (`redirectJvmOutput`, thread `jvmLogThread`).
-   - jalur cadangan `runDirectLaunch` (`JNI_CreateJavaVM` + `main`) hanya dipakai
-     bila `libpojavexec.so` tidak ada; tidak bisa menggambar game.
+     Setelah JVM berhenti: `releaseBridgeWindow` + GlobalRef surface dilepas.
+   - JANGAN hapus jalur cadangan VMLauncher: itu jaring pengaman bila
+     `JNI_CreateJavaVM` bermasalah di perangkat tertentu.
    - input `nativeSendInput(eventType, a, b, c)`: 1=KEY_DOWN, 2=KEY_UP (keycode
      GLFW, a; `sendChar` untuk 32..126 saat down), 3=TOUCH_MOVE (a,b 0..1 →
      piksel jendela), 4=TOUCH_DOWN (kursor + mouse kiri tekan), 5=TOUCH_UP,
@@ -293,6 +303,8 @@ Lokasi data runtime: `filesDir/runtime/` (`jre17/`, `lwjgl-bridge/`,
 - 0.9.21/32: bundel JRE17 juga — assets/pojav-runtime/jre17/ (universal.tar.xz + bin-arm64.tar.xz dari components/jre-new Pojav, Java 17.0.14). installBundledRuntime kini mengekstrak JRE17 ke runtime/jre17 DAN JRE21 ke runtime/jre21 (marker .bundled-pojav-v2), plus helper isJre17Installed; RuntimeManager memilih JRE17 untuk MC yang butuh ≤17 dan JRE21 untuk ≥21. Cek kurung stripper: seimbang.
 
 - 0.9.22/33: fix compile CI 0.9.21 — jre17Dir (tidak ada) diganti jreDir pada ekstraksi JRE17 bawaan.
+
+- 0.9.23/34: MESIN PELUNCUR AXEL SENDIRI (adopsi bridge Pojav, ganti mesin peluncur) — axel_bridge.cpp: runAxelLaunch jadi jalur utama: JNI_CreateJavaVM + panggil mainClass.main(String[]) lewat JNI (tanpa VMLauncher/JLI_Launch), pemuat minimal loadMinimalJreLibs (hanya libjli/libjava/libverify/libjvm), opsi dari AOE/Kotlin diteruskan dengan java.class.path dari AXEL_CLASSPATH, cleanup releaseBridgeWindow + GlobalRef surface; VMLauncher Pojav (runPojavLaunch/launchViaPojav) jadi fallback otomatis bila JNI_CreateJavaVM gagal atau AXEL_ENGINE=pojav; redirect log JVM sekali untuk kedua mesin (g_outputRedirected); penjaga g_vmCreated. RuntimeManager menambah env AXEL_ENGINE=axel. README/AGENTS diperbarui. Cek kurung stripper C++/Kotlin: seimbang.
 
 ## 9. Alur Update di Folder Lokal
 

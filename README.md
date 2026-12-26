@@ -135,19 +135,23 @@ Ini bagian terpenting — jangan lewati sebelum menulis kode launch.
      `lib/<abi>/*.so` (termasuk `libpojavexec.so`, `libgl4es_114.so`,
      LWJGL Pojav) diratakan ke `filesDir/runtime/lwjgl-bridge/` dan
      `lwjgl-glfw-classes.jar` ke `runtime/lwjgl-bridge/jars/`.
-   - **`libaxelbridge.so`** (C++, `app/src/main/cpp/axel_bridge.cpp`)
-     memuat `libpojavexec.so`, memanggil `JNI_OnLoad` dari thread ART
-     (kelas `org.lwjgl.glfw.CallbackBridge` di APK Axel adalah pasangan
-     ART-nya), memasang environment + argumen JVM gaya Pojav
-     (`JREUtils.getJavaArgs`), lalu memanggil `VMLauncher.launchJVM`
-     sehingga `JLI_Launch` menjalankan JVM Minecraft di proses yang sama.
+   - **Mesin peluncur Axel** (`libaxelbridge.so`, C++ di
+     `app/src/main/cpp/axel_bridge.cpp`) mengadopsi bridge Pojav untuk
+     rendering/input, tetapi mengganti `VMLauncher.launchJVM`/`JLI_Launch`
+     dengan mesin sendiri yang lebih ringan: memuat `libpojavexec.so`
+     dari thread ART (`JNI_OnLoad` + kelas `org.lwjgl.glfw.CallbackBridge`
+     di APK Axel), memuat hanya library inti JRE (libjli/libjava/libverify/
+     libjvm), memasang surface lewat `setupBridgeWindow`, lalu membuat JVM
+     langsung dengan `JNI_CreateJavaVM` dan memanggil
+     `mainClass.main(String[])` lewat JNI — tanpa lapisan java launcher.
+     Bila gagal, otomatis jatuh ke VMLauncher Pojav (cadangan setia).
    - Input overlay sentuh dikirim lewat `critical_send_key` /
      `critical_send_cursor_pos` / `critical_send_mouse_button` milik
      `libpojavexec.so`; stdout/stderr JVM masuk logcat `AxelJvm` dan
      `<gameDir>/logs/axel-jvm.log`.
-   Yang belum ada di repo ini: kompilasi/uji di perangkat nyata (dilakukan
-   lewat GitHub Actions + HP pengguna). Hanya JRE17 yang tersedia, jadi
-   MC 1.20.4 atau lebih lama yang disarankan.
+   Yang belum ada di repo ini: uji di perangkat nyata (build lewat GitHub
+   Actions, diuji di HP pengguna). Runtime bawaan berisi JRE17 (untuk
+   MC ≤ 1.20.4) dan JRE21 (untuk MC ≥ 1.20.5), hanya arm64-v8a.
 2. **Performa & kompatibilitas rendahan.** Banyak mod/loader berat,
    shader, dan versi MC terbaru tidak akan jalan mulus di HP low-end;
    beberapa tidak jalan sama sekali (butuh OpenGL 3.2+/4.x murni,
