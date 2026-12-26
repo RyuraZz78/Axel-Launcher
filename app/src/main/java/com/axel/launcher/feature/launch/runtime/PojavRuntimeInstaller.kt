@@ -68,6 +68,46 @@ class PojavRuntimeInstaller(
         "https://github.com/PojavLauncherTeam/android-openjdk-build-multiarch/" +
             "releases/download/jre17-ec28559/${jreFileName()}"
 
+    /** APK PojavLauncher resmi (tag gladiolus) — sumber bridge otomatis. */
+    fun pojavApkDownloadUrl(): String = POJAV_APK_URL
+
+    /**
+     * Unduh APK PojavLauncher resmi langsung dari GitHub (streaming, dengan
+     * progres 0..1) lalu ekstrak bridge-nya — sama persis dengan impor manual,
+     * tanpa pengguna memilih file. Mengembalikan ringkasan impor.
+     */
+    suspend fun downloadAndInstallPojavBridge(onProgress: (Float) -> Unit = {}): PojavApkImport = withContext(io) {
+        val apkFile = File(runtimeRoot, "pojav-bridge.apk").apply { parentFile?.mkdirs() }
+        try {
+            val req = Request.Builder().url(POJAV_APK_URL)
+                .header("User-Agent", UA)
+                .header("Accept", "application/octet-stream")
+                .get().build()
+            http.newCall(req).execute().use { resp ->
+                check(resp.isSuccessful) { "Unduh APK Pojav HTTP ${resp.code}" }
+                val body = resp.body ?: error("Body kosong dari GitHub release PojavLauncher")
+                val total = body.contentLength().takeIf { it > 0 } ?: -1L
+                BufferedInputStream(body.byteStream(), 64 * 1024).use { input ->
+                    FileOutputStream(apkFile).use { out ->
+                        val buf = ByteArray(64 * 1024)
+                        var done = 0L
+                        while (true) {
+                            currentCoroutineContext().ensureActive()
+                            val n = input.read(buf)
+                            if (n < 0) break
+                            out.write(buf, 0, n)
+                            done += n
+                            if (total > 0) onProgress(done.toFloat() / total) else onProgress(-1f)
+                        }
+                    }
+                }
+            }
+            importPojavApkFile(apkFile)
+        } finally {
+            apkFile.delete()
+        }
+    }
+
     val jreDir: File get() = File(runtimeRoot, "jre17")
     val lwjglDir: File get() = File(runtimeRoot, "lwjgl-bridge")
 
@@ -136,7 +176,15 @@ class PojavRuntimeInstaller(
                 }
             } ?: error("Tidak dapat membuka file APK Pojav yang dipilih")
 
-            java.util.zip.ZipFile(tmp).use { zip ->
+            importPojavApkFile(tmp)
+        } finally {
+            tmp.delete()
+        }
+    }
+
+    /** Ekstrak bridge dari file APK Pojav yang sudah ada di disk (unduhan/impor). */
+    private suspend fun importPojavApkFile(apkFile: File): PojavApkImport = withContext(io) {
+            java.util.zip.ZipFile(apkFile).use { zip ->
                 val entries = zip.entries()
                 val abiSet = mutableSetOf<String>()
                 var hasJar = false
@@ -201,9 +249,6 @@ class PojavRuntimeInstaller(
                 }
                 PojavApkImport(abi = abi, soFiles = soFiles, jarExtracted = jarOk)
             }
-        } finally {
-            tmp.delete()
-        }
     }
 
     /**
@@ -349,6 +394,15 @@ class PojavRuntimeInstaller(
 
     companion object {
         private const val UA = "AxelLauncher/0.9.0 (Pojav runtime installer)"
+
+        /**
+         * APK PojavLauncher rilis resmi "gladiolus" (tag terbaru terverifikasi):
+         * berisi libpojavexec.so, libgl4es_114.so, LWJGL Pojav, dan
+         * lwjgl-glfw-classes.jar untuk semua ABI. Diunduh streaming dari
+         * github.com/PojavLauncherTeam/PojavLauncher/releases — tidak diubah.
+         */
+        private const val POJAV_APK_URL =
+            "https://github.com/PojavLauncherTeam/PojavLauncher/releases/download/gladiolus/PojavLauncher.apk"
         private val JRE_ROOTS = setOf("lib", "bin", "conf", "legal", "man", "include", "jre", "release")
         private val POJAV_ABIS = listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
         private const val LWJGL_CLASSES_BASENAME = "lwjgl-glfw-classes.jar"

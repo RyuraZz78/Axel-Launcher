@@ -11,7 +11,7 @@ versi, atau keputusan teknis penting.**
   Kotlin + Jetpack Compose. Gaya PojavLauncher, tanpa root, semua perubahan bisa
   dibalik (tidak mengubah file sistem).
 - **Target pengguna**: HP Android 10+ (minSdk 26, targetSdk 28, compileSdk 35).
-- **Versi saat ini**: `0.9.18` (versionCode 29) — lihat `app/build.gradle.kts`.
+- **Versi saat ini**: `0.9.19` (versionCode 30) — lihat `app/build.gradle.kts`.
 - **Fitur utama**: Instance Manager, unduh Minecraft resmi dari Mojang (client,
   assets, libraries, natives), Modrinth (cari + unduh mod), background dinamis +
   palet warna, pemutar musik (Media3), overlay kontrol sentuh ala Bedrock,
@@ -285,6 +285,8 @@ Lokasi data runtime: `filesDir/runtime/` (`jre17/`, `lwjgl-bridge/`,
 - 0.9.17/28: fix compile CI 0.9.16 — tambah import detectDragGestures (androidx.compose.foundation.gestures) & pointerInput yang hilang sehingga error pointerInput/detectDragGestures/consume/x/y hilang; RailButton ditandai @Composable (memanggil RailIcon/Text). Cek kurung stripper: seimbang.
 
 - 0.9.18/29: setelah unduh instance selesai di wizard, langsung main — AxelHome.onCreated (baru) memilih instance, meng-set autoPlayInstanceId, dan pindah ke tab Mainkan; GameLaunchPanel menerima autoPlay/onAutoPlayConsumed: showGame diinisialisasi dari autoPlay per instance dan LaunchedEffect membuka game begitu status playable terkonfirmasi (bila JRE/bridge belum ada, panel tetap di Mainkan menampilkan tombol unduh/impor yang kurang, lalu autoPlay dikonsumsi agar tidak terbuka diam-diam nanti). Cek kurung stripper: seimbang.
+
+- 0.9.19/30: buat playable otomatis — PojavRuntimeInstaller.downloadAndInstallPojavBridge mengunduh APK PojavLauncher resmi rilis gladiolus dari GitHub (streaming+progres) lalu mengekstrak bridge (importPojavApkFile dipisah dari importPojavApk); GameLaunchPanel.autoPrepareRuntime memasang JRE17 + bridge otomatis bila file MC lengkap, autoPlay kini memicu pemasangan itu (bukan menyerah) lalu membuka GameScreen begitu playable, dan tombol ⚡ Pasang Otomatis & Mainkan tersedia manual. Cek kurung stripper: seimbang.
 
 ## 9. Alur Update di Folder Lokal
 

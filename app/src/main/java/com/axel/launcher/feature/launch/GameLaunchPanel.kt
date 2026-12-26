@@ -54,6 +54,9 @@ fun GameLaunchPanel(
     var consumedAutoPlay by remember(instance?.id) { mutableStateOf(false) }
     var importing by remember { mutableStateOf(false) }
     var jreProgress by remember { mutableStateOf<Float?>(null) } // null=idle, -1=ukuran tak diketahui
+    var bridgeProgress by remember { mutableStateOf<Float?>(null) } // unduh APK Pojav otomatis
+    var autoPreparing by remember { mutableStateOf(false) } // pemasangan otomatis berjalan
+    var autoPrepareTried by remember(instance?.id) { mutableStateOf(false) }
 
     val installer = runtimeManager.installer
 
@@ -132,6 +135,49 @@ fun GameLaunchPanel(
         }
     }
 
+    /**
+     * Pasang otomatis apa yang kurang agar playable: JRE17 dari GitHub Pojav,
+     * lalu bridge dari APK PojavLauncher resmi — keduanya diunduh langsung,
+     * tanpa pemilihan file manual. Dipanggil sekali per instance.
+     */
+    fun autoPrepareRuntime() {
+        val inst = installer ?: run { message = "Installer runtime tidak tersedia."; return }
+        if (autoPreparing || autoPrepareTried) return
+        autoPrepareTried = true
+        autoPreparing = true
+        importing = true
+        scope.launch {
+            try {
+                val st0 = status
+                if (st0 != null && !st0.androidJvmPresent) {
+                    message = "Menyiapkan permainan… mengunduh JRE17 Pojav."
+                    runCatching { inst.downloadAndInstallJre { p -> jreProgress = p } }
+                        .onFailure { e -> message = "Gagal mengunduh JRE17 Pojav: ${e.message}. Coba lagi dengan tombol di bawah." }
+                    jreProgress = null
+                }
+                val st1 = runtimeManager.status(instance?.minecraftVersion ?: "")
+                status = st1
+                if (!st1.lwjglBridgePresent) {
+                    message = "Menyiapkan permainan… mengunduh bridge Pojav dari GitHub resmi."
+                    runCatching { inst.downloadAndInstallPojavBridge { p -> bridgeProgress = p } }
+                        .onFailure { e -> message = "Gagal mengunduh bridge Pojav: ${e.message}. Coba lagi dengan tombol di bawah." }
+                    bridgeProgress = null
+                }
+                val st2 = runtimeManager.status(instance?.minecraftVersion ?: "")
+                status = st2
+                message = when {
+                    st2.playable -> "Semua siap — membuka game…"
+                    st2.androidJvmPresent && st2.lwjglBridgePresent -> "Runtime terpasang, tetapi JNI belum termuat: ${st2.missing().joinToString(", ")}"
+                    else -> "Masih kurang: " + st2.missing().joinToString(", ")
+                }
+                if (st2.playable) { showGame = true; consumedAutoPlay = true; onAutoPlayConsumed() }
+            } finally {
+                autoPreparing = false
+                importing = false
+            }
+        }
+    }
+
     fun downloadJre() {
         val inst = installer ?: run { message = "Installer runtime tidak tersedia."; return }
         importing = true
@@ -184,9 +230,16 @@ fun GameLaunchPanel(
     LaunchedEffect(autoPlay, status?.playable, instance?.id) {
         if (autoPlay && !consumedAutoPlay && instance != null) {
             if (status?.playable == true) { showGame = true; consumedAutoPlay = true; onAutoPlayConsumed() }
-            else if (status != null) { consumedAutoPlay = true; onAutoPlayConsumed() }
+            else if (status != null && status?.mojangFilesComplete == true && !autoPreparing && !autoPrepareTried) {
+                // File MC lengkap tapi JRE/bridge belum ada -> pasang otomatis dari GitHub resmi.
+                autoPrepareRuntime()
+            } else if (status != null && status?.mojangFilesComplete != true) {
+                consumedAutoPlay = true; onAutoPlayConsumed()
+            }
         }
     }
+    // Panel dibuka manual (bukan autoPlay): bila file MC lengkap tetapi runtime
+    // kurang, pengguna bisa memasangnya otomatis dengan satu tombol di bawah.
 
     Card(
         modifier = modifier.fillMaxWidth(),
@@ -252,6 +305,16 @@ fun GameLaunchPanel(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                             Spacer(Modifier.height(8.dp))
+                            if (bridgeProgress != null) {
+                                val bp = bridgeProgress!!
+                                if (bp >= 0f) LinearProgressIndicator(progress = { bp }, modifier = Modifier.fillMaxWidth())
+                                else LinearProgressIndicator(Modifier.fillMaxWidth())
+                                Text(
+                                    if (bp >= 0f) "Mengunduh bridge Pojav… ${(bp * 100).toInt()}%" else "Mengunduh bridge Pojav…",
+                                    style = MaterialTheme.typography.labelSmall,
+                                )
+                                Spacer(Modifier.height(8.dp))
+                            }
                             if (jreProgress != null) {
                                 val p = jreProgress!!
                                 if (p >= 0f) LinearProgressIndicator(progress = { p }, modifier = Modifier.fillMaxWidth())
@@ -262,6 +325,12 @@ fun GameLaunchPanel(
                                 )
                                 Spacer(Modifier.height(8.dp))
                             }
+                            Button(
+                                onClick = { autoPrepareTried = false; autoPrepareRuntime() },
+                                enabled = !importing && installer != null,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) { Text(if (autoPreparing) "Menyiapkan permainan…" else "⚡ Pasang Otomatis & Mainkan") }
+                            Spacer(Modifier.height(6.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Button(
                                     onClick = { downloadJre() },
