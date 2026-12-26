@@ -19,3 +19,5 @@ keystore.properties
 *.log
 # folder upload dari chat, bukan bagian proyek
 /uploads/
+
+ci-logs.zip
