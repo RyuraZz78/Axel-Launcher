@@ -113,8 +113,8 @@ class PojavRuntimeInstaller(
     val jre21Marker: File get() = File(jre21Dir, ".axel-jre21-installed")
     val lwjglDir: File get() = File(runtimeRoot, "lwjgl-bridge")
 
-    /** True bila bridge + JRE21 bawaan (dari APK Pojav di assets/) perlu diinstall. */
-    fun bundledRuntimeMarker(): File = File(runtimeRoot, ".bundled-pojav-v1")
+    /** True bila bridge + JRE17/JRE21 bawaan (dari APK Pojav di assets/) perlu diinstall. */
+    fun bundledRuntimeMarker(): File = File(runtimeRoot, ".bundled-pojav-v2")
 
     /**
      * Pasang runtime bawaan dari assets/pojav-runtime/ (hasil ekstrak
@@ -164,10 +164,22 @@ class PojavRuntimeInstaller(
                 FileOutputStream(binTmp).use { out -> inp.copyTo(out, 64 * 1024) }
             }
             extractTarXz(binTmp, jre21Dir); binTmp.delete()
+            // JRE17 (dari components/jre-new di APK Pojav): universal + bin-arm64.
+            // Dipakai untuk MC yang ditulis bagi Java 17 (mis. 1.20.4 atau lebih lama).
+            val uni17 = File(runtimeRoot, "jre17/universal.tar.xz.tmp").apply { parentFile?.mkdirs() }
+            assets.open("pojav-runtime/jre17/universal.tar.xz").buffered(64 * 1024).use { inp ->
+                FileOutputStream(uni17).use { out -> inp.copyTo(out, 64 * 1024) }
+            }
+            extractTarXz(uni17, jre17Dir); uni17.delete()
+            val bin17 = File(runtimeRoot, "jre17/bin.tar.xz.tmp").apply { parentFile?.mkdirs() }
+            assets.open("pojav-runtime/jre17/bin-arm64.tar.xz").buffered(64 * 1024).use { inp ->
+                FileOutputStream(bin17).use { out -> inp.copyTo(out, 64 * 1024) }
+            }
+            extractTarXz(bin17, jre17Dir); bin17.delete()
         } catch (e: Exception) {
             Log.w("AxelPojav", "installBundledRuntime gagal: $e")
             // Jangan tulis marker: percobaan berikutnya (autoPrepare / unduh manual) masih bisa.
-            if (isPojavBridgeInstalled() && isJre21Installed()) {
+            if (isPojavBridgeInstalled() && isJre21Installed() && isJre17Installed()) {
                 marker.writeText("partial:" + System.currentTimeMillis())
                 return@withContext count
             }
@@ -176,6 +188,22 @@ class PojavRuntimeInstaller(
         marker.parentFile?.mkdirs()
         marker.writeText("ok:" + System.currentTimeMillis())
         count
+    }
+
+    /** JRE17 terpasang di runtime/jre17 (layout lib/server atau lib/<arch>/server)? */
+    fun isJre17Installed(): Boolean {
+        if (!jreDir.exists()) return false
+        val arch = when (archForDevice()) {
+            "arm64" -> "aarch64"; "arm" -> "arm"; "x86_64" -> "amd64"; else -> "ia32"
+        }
+        val c = listOf(
+            File(jreDir, "lib/server/libjvm.so"),
+            File(jreDir, "lib/$arch/server/libjvm.so"),
+            File(jreDir, "lib/libjvm.so"),
+            File(jreDir, "libjvm.so"),
+        )
+        if (c.any { it.exists() && it.length() > 0 }) return true
+        return jreDir.walkTopDown().any { it.isFile && it.name == "libjvm.so" && it.length() > 0 }
     }
 
     /** JRE21 terpasang? Layout Pojav: lib/<arch>/server/libjvm.so (mis. aarch64). */
