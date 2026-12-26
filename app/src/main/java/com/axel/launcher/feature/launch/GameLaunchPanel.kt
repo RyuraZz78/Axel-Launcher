@@ -18,6 +18,7 @@ import com.axel.launcher.feature.instance.Instance
 import com.axel.launcher.feature.touchcontrol.OverlayFeature
 import com.axel.launcher.feature.touchcontrol.OverlayTheme
 import kotlinx.coroutines.launch
+import kotlinx.serialization.decodeFromString
 import java.io.File
 
 /**
