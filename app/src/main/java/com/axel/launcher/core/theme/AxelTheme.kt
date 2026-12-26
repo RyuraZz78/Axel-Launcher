@@ -14,14 +14,14 @@ import kotlin.math.pow
 /** Fallback statis bila ekstraksi warna background belum tersedia / gagal. */
 private val AxelFallbackDark = darkColorScheme(
     primary = Color(0xFF8AB4F8), onPrimary = Color(0xFF10233F),
-    secondary = Color(0xFF7DD3FC), background = Color(0xFF0B0F14), onBackground = Color.White,
-    surface = Color(0xFF12181F), onSurface = Color.White,
-    surfaceVariant = Color(0xFF232D38), onSurfaceVariant = Color(0xFFE8EEF5),
+    secondary = Color(0xFF7DD3FC), background = Color(0xFF22282F), onBackground = Color.White,
+    surface = Color(0xFF2B323B), onSurface = Color.White,
+    surfaceVariant = Color(0xFF39424E), onSurfaceVariant = Color(0xFFE8EEF5),
     outline = Color(0xFFB9C4D0), outlineVariant = Color(0xFF8A97A5),
     error = Color(0xFFFF9E97), onError = Color(0xFF2B0A08),
     errorContainer = Color(0xFF93000A), onErrorContainer = Color(0xFFFFDAD6),
-    primaryContainer = Color(0xFF004A77), onPrimaryContainer = Color(0xFFD1E4FF),
-    secondaryContainer = Color(0xFF004B70), onSecondaryContainer = Color(0xFFC2E8FF),
+    primaryContainer = Color(0xFF2A4A66), onPrimaryContainer = Color(0xFFD1E4FF),
+    secondaryContainer = Color(0xFF274E63), onSecondaryContainer = Color(0xFFC2E8FF),
 )
 private val AxelFallbackLight = lightColorScheme(
     primary = Color(0xFF1A73E8), onPrimary = Color.White,
@@ -97,13 +97,13 @@ fun AxelTheme(
             // Permukaan netral di-tint warna dominan agar menyatu dengan
             // background, tapi tetap pekat (alpha ~1) supaya teks solid kontras.
             if (effectiveDark) {
-                val surf = Color(0xFF10161E).blended(d, 0.14f).copy(alpha = 0.97f)
-                val surfVar = Color(0xFF1E2834).blended(d, 0.16f).copy(alpha = 0.97f)
+                val surf = Color(0xFF272F38).blended(d, 0.12f).copy(alpha = 0.97f)
+                val surfVar = Color(0xFF39434F).blended(d, 0.14f).copy(alpha = 0.97f)
                 darkColorScheme(
                     primary = d.ensureContrastAgainst(Color.White, darkText = false),
                     onPrimary = extracted.onDominant ?: Color.Black,
                     secondary = sec.ensureContrastAgainst(Color.White, darkText = false),
-                    background = Color(0xFF0B0F14).blended(d, 0.10f).copy(alpha = 0.88f),
+                    background = Color(0xFF232A31).blended(d, 0.08f).copy(alpha = 0.90f),
                     onBackground = Color.White,
                     surface = surf,
                     onSurface = Color.White,
@@ -143,11 +143,11 @@ fun AxelTheme(
             // Dynamic color bawaan cenderung pucat — paksa kontras teks permukaannya.
             (if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)).let { dyn ->
                 if (darkTheme) dyn.copy(
-                    background = dyn.background.copy(alpha = 0.88f),
+                    background = Color(0xFF232A31).copy(alpha = 0.90f),
                     onBackground = Color.White, onSurface = Color.White,
                     onSurfaceVariant = Color(0xFFE9EEF6),
-                    surface = dyn.surface.copy(alpha = 0.97f),
-                    surfaceVariant = dyn.surfaceVariant.copy(alpha = 0.97f),
+                    surface = Color(0xFF272F38).copy(alpha = 0.97f),
+                    surfaceVariant = Color(0xFF39434F).copy(alpha = 0.97f),
                     outline = dyn.outline.copy(alpha = 1f),
                     outlineVariant = dyn.outlineVariant.copy(alpha = 1f),
                     errorContainer = Color(0xFF93000A), onErrorContainer = Color(0xFFFFDAD6),

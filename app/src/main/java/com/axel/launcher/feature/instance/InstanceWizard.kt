@@ -159,10 +159,10 @@ fun CreateInstanceWizard(
         onDismissRequest = onDismiss,
         properties = DialogProperties(dismissOnBackPress = true, dismissOnClickOutside = true, usePlatformDefaultWidth = false),
     ) {
-        Card(modifier = modifier.fillMaxWidth(0.72f).fillMaxHeight(0.88f), shape = RoundedCornerShape(20.dp),
+        Card(modifier = modifier.fillMaxWidth(0.54f).fillMaxHeight(0.80f), shape = RoundedCornerShape(16.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.98f)),
-            border = BorderStroke(2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.8f))) {
-            Column(Modifier.padding(16.dp).verticalScroll(rememberScrollState())) {
+            border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)) {
+            Column(Modifier.padding(10.dp).verticalScroll(rememberScrollState())) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("+ Instance Baru", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.weight(1f))
@@ -174,18 +174,18 @@ fun CreateInstanceWizard(
                 2 -> "3/4 · Nama & konfigurasi"
                 else -> "4/4 · Mengunduh & memasang"
             }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(6.dp))
             when (step) {
                 0 -> {
                     OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), label = { Text("Cari versi (mis. 1.20.1)") }, singleLine = true)
-                    Spacer(Modifier.height(8.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Spacer(Modifier.height(5.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                         listOf("release", "snapshot", "old_beta", "old_alpha", "all").forEach { f ->
                             FilterChip(selected = filter == f, onClick = { filter = f },
                                 label = { Text(when (f) { "all" -> "Semua"; "release" -> "Release"; "snapshot" -> "Snapshot"; "old_beta" -> "Old Beta"; else -> "Old Alpha" }) })
                         }
                     }
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(5.dp))
                     versionError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                     if (loadingVersions && versions.isEmpty()) {
                         Row { CircularProgressIndicator(Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Mengambil manifest Mojang…") }
@@ -197,25 +197,28 @@ fun CreateInstanceWizard(
                             if (query.isBlank()) base else base.filter { it.id.contains(query.trim(), true) }
                         }
                         Text(shown.size.toString() + " versi · dipilih: " + (selected?.id ?: "-"),
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
                         Spacer(Modifier.height(6.dp))
-                        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 300.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 190.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             items(shown, key = { it.id }) { entry ->
                                 val isSel = entry.id == selected?.id
                                 val installed = mojang.installedClient(minecraftRoot, entry.id) != null
-                                Card(onClick = { selected = entry }, shape = RoundedCornerShape(12.dp),
+                                Card(onClick = { selected = entry }, shape = RoundedCornerShape(10.dp),
                                     border = if (isSel) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
-                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.98f))) {
-                                    Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        Text((if (isSel) "✓ " else "") + entry.id, Modifier.weight(1f), fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal)
+                                    colors = CardDefaults.cardColors(containerColor = if (isSel) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.98f))) {
+                                    Row(Modifier.padding(horizontal = 10.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Text((if (isSel) "✓ " else "") + entry.id, Modifier.weight(1f),
+                                            style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold,
+                                            color = if (isSel) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface)
                                         Text(entry.type + " · " + entry.releaseTime.take(10) + (if (installed) " · ✓ ada di cache" else ""),
-                                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium,
+                                            color = if (isSel) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface)
                                     }
                                 }
                             }
                         }
                     }
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(6.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(onClick = { step = 1; loadLoaderVersions() }, enabled = selected != null) { Text("Lanjut: Loader →") }
                         OutlinedButton(onClick = onDismiss) { Text("Batal") }
@@ -227,7 +230,7 @@ fun CreateInstanceWizard(
                             FilterChip(selected = loaderChoice == lt, onClick = { loaderChoice = lt; loadLoaderVersions() }, label = { Text(lt.name) })
                         }
                     }
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(6.dp))
                     if (loaderChoice == LoaderType.VANILLA) {
                         Text("Vanilla — tanpa mod loader. Minecraft: " + (selected?.id ?: "-"), style = MaterialTheme.typography.bodyMedium)
                     } else {
@@ -239,21 +242,23 @@ fun CreateInstanceWizard(
                             OutlinedButton(onClick = { loadLoaderVersions() }) { Text("Coba lagi") }
                         } else {
                             Text("Versi " + loaderChoice.name + " kompatibel dengan " + (selected?.id ?: "-") + " (" + loaderVersions.size + "):",
-                                style = MaterialTheme.typography.bodySmall)
+                                style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
                             Spacer(Modifier.height(6.dp))
-                            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 260.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 168.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 items(loaderVersions, key = { it }) { v ->
                                     val isSel = v == loaderVersionSelected
-                                    Card(onClick = { loaderVersionSelected = v }, shape = RoundedCornerShape(12.dp),
+                                    Card(onClick = { loaderVersionSelected = v }, shape = RoundedCornerShape(10.dp),
                                         border = if (isSel) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
-                                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.98f))) {
-                                        Text((if (isSel) "✓ " else "") + v, Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
+                                        colors = CardDefaults.cardColors(containerColor = if (isSel) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.98f))) {
+                                        Text((if (isSel) "✓ " else "") + v, Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                            style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold,
+                                            color = if (isSel) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface)
                                     }
                                 }
                             }
                         }
                     }
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(6.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(onClick = { step = 2 }, enabled = loaderChoice == LoaderType.VANILLA || loaderVersionSelected != null) { Text("Lanjut: Konfigurasi →") }
                         OutlinedButton(onClick = { step = 0 }) { Text("← Versi") }
@@ -263,7 +268,7 @@ fun CreateInstanceWizard(
                     Text("Minecraft " + (selected?.id ?: "-") + " · " + loaderChoice.name + (loaderVersionSelected?.let { " " + it } ?: ""), fontWeight = FontWeight.SemiBold)
                     Text("Folder instance terisolasi (game/mods/config/saves sendiri); library & aset bersama memakai cache terverifikasi SHA-1.",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(6.dp))
                     OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Nama instance") },
                         placeholder = { Text("mis. Fabric 1.21.4") }, singleLine = true)
                     Spacer(Modifier.height(8.dp))
@@ -274,7 +279,7 @@ fun CreateInstanceWizard(
                     }
                     Text("RAM divalidasi terhadap perangkat. MC ≥ 1.20.5 butuh Java 21 — JRE terpasang adalah JRE17, jadi versi itu kemungkinan gagal dimuat (peringatan ditampilkan juga di tab Mainkan).",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(6.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(onClick = { startInstall() }) { Text("Buat & Unduh") }
                         OutlinedButton(onClick = { step = 1 }) { Text("← Loader") }
@@ -290,7 +295,7 @@ fun CreateInstanceWizard(
                         Spacer(Modifier.height(8.dp))
                         Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                     }
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(6.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         when {
                             job?.isActive == true -> OutlinedButton(onClick = { job?.cancel() }) { Text("Batalkan unduhan") }
