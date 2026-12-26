@@ -42,7 +42,7 @@ fun ManageInstanceCard(
     }
 
     Card(modifier = modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f))) {
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f))) {
         Column(Modifier.padding(12.dp)) {
             Column(Modifier.fillMaxWidth()) {
                 Text(instance.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)

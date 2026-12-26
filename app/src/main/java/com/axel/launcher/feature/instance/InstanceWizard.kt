@@ -205,7 +205,7 @@ fun CreateInstanceWizard(
                                 val installed = mojang.installedClient(minecraftRoot, entry.id) != null
                                 Card(onClick = { selected = entry }, shape = RoundedCornerShape(12.dp),
                                     border = if (isSel) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
-                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f))) {
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.98f))) {
                                     Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                                         Text((if (isSel) "✓ " else "") + entry.id, Modifier.weight(1f), fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal)
                                         Text(entry.type + " · " + entry.releaseTime.take(10) + (if (installed) " · ✓ ada di cache" else ""),
@@ -246,7 +246,7 @@ fun CreateInstanceWizard(
                                     val isSel = v == loaderVersionSelected
                                     Card(onClick = { loaderVersionSelected = v }, shape = RoundedCornerShape(12.dp),
                                         border = if (isSel) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
-                                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f))) {
+                                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.98f))) {
                                         Text((if (isSel) "✓ " else "") + v, Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
                                     }
                                 }

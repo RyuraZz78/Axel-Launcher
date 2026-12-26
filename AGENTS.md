@@ -11,7 +11,7 @@ versi, atau keputusan teknis penting.**
   Kotlin + Jetpack Compose. Gaya PojavLauncher, tanpa root, semua perubahan bisa
   dibalik (tidak mengubah file sistem).
 - **Target pengguna**: HP Android 10+ (minSdk 26, targetSdk 28, compileSdk 35).
-- **Versi saat ini**: `0.9.9` (versionCode 20) — lihat `app/build.gradle.kts`.
+- **Versi saat ini**: `0.9.10` (versionCode 21) — lihat `app/build.gradle.kts`.
 - **Fitur utama**: Instance Manager, unduh Minecraft resmi dari Mojang (client,
   assets, libraries, natives), Modrinth (cari + unduh mod), background dinamis +
   palet warna, pemutar musik (Media3), overlay kontrol sentuh ala Bedrock,
@@ -267,6 +267,8 @@ Lokasi data runtime: `filesDir/runtime/` (`jre17/`, `lwjgl-bridge/`,
 - 0.9.8/19: fix 404 aset Mojang — URL object wajib format resources.../<2char pertama>/<hash>, sebelumnya hanya /<hash> sehingga selalu 404 (bug lama MojangClient.downloadAssets).
 
 - 0.9.9/20: teks lebih kontras (AxelTheme: surface alpha .96/.97, onSurface/onSurfaceVariant solid, outline jelas, error kontras) + wizard buat instance jadi popup Dialog tengah layar (usePlatformDefaultWidth=false, 72% lebar, scrim). Cek keseimbangan kurung memakai stripper string/komentar yang benar (penghitung regex lama tertipu kurung di dalam string).
+
+- 0.9.10/21: kontras UI mengikuti luminansi background — ExtractedPalette kini membawa meanLuminance+dominantLuminance (WCAG dari bitmap sampel); AxelTheme memilih sisi gelap/terang dari luminansi background (bukan tema sistem), surface di-tint dominan tapi pekat (alpha .97-.98), primary/secondary dipaksa kontras >=3.0, errorContainer/on* eksplisit di semua cabang; MainActivity: surface alpha .35-.92 dinormalkan ke .92-.98, scrim Hitam diganti surface gradien adaptif, Color.White hardcode & teks errorContainer -> onSurface/error; kartu fitur lain alpha .88-.94 -> .97-.98. Cek kurung stripper benar: semua file seimbang.
 
 ## 9. Alur Update di Folder Lokal
 

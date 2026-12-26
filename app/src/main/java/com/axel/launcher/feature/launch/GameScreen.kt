@@ -148,7 +148,7 @@ fun GameScreen(
             Card(
                 Modifier.align(Alignment.Center).padding(20.dp),
                 shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f)),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.98f)),
                 border = BorderStroke(2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)),
             ) {
                 Column(Modifier.padding(16.dp)) {
@@ -187,7 +187,7 @@ fun GameScreen(
             ) {
                 Row(
                     Modifier
-                        .background(Color.Black.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                        .background(Color.Black.copy(alpha = 0.65f), RoundedCornerShape(12.dp))
                         .padding(horizontal = 10.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -202,7 +202,7 @@ fun GameScreen(
                         style = MaterialTheme.typography.labelSmall,
                         modifier = Modifier
                             .padding(top = 4.dp)
-                            .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(8.dp))
+                            .background(Color.Black.copy(alpha = 0.70f), RoundedCornerShape(8.dp))
                             .padding(horizontal = 8.dp, vertical = 2.dp),
                     )
                 }

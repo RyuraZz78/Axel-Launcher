@@ -140,8 +140,8 @@ private fun AxelAppRoot(app: AxelApplication) {
             // ── KOLOM 1: rail navigasi kiri (logo AX di Home, back di tab lain; setting bawah) ──
             Column(
                 Modifier.width(68.dp).fillMaxHeight()
-                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f))
-                    .border(2.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
+                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.97f))
+                    .border(2.dp, MaterialTheme.colorScheme.outline)
                     .padding(vertical = 10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
@@ -202,7 +202,7 @@ private fun AxelAppRoot(app: AxelApplication) {
             // ── KOLOM 2: login / avatar player / kata-kata ──
             Column(
                 Modifier.width(196.dp).fillMaxHeight()
-                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.55f))
+                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.97f))
                     .padding(12.dp),
             ) {
                 Button(
@@ -218,7 +218,7 @@ private fun AxelAppRoot(app: AxelApplication) {
                     modifier = Modifier.fillMaxWidth().weight(1f),
                     shape = RoundedCornerShape(18.dp),
                     colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.78f)
+                        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f)
                     ),
                 ) {
                     Column(
@@ -236,7 +236,7 @@ private fun AxelAppRoot(app: AxelApplication) {
                                         )
                                     )
                                 )
-                                .border(2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.7f), CircleShape),
+                                .border(2.dp, MaterialTheme.colorScheme.primary, CircleShape),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
@@ -267,7 +267,7 @@ private fun AxelAppRoot(app: AxelApplication) {
                     modifier = Modifier.fillMaxWidth().clickable { quoteIndex = (quoteIndex + 1) % QUOTES.size },
                     shape = RoundedCornerShape(14.dp),
                     colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.70f)
+                        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.98f)
                     ),
                 ) {
                     Column(Modifier.padding(12.dp)) {
@@ -286,9 +286,9 @@ private fun AxelAppRoot(app: AxelApplication) {
                 Modifier.weight(1f).fillMaxHeight()
                     .padding(10.dp)
                     .clip(RoundedCornerShape(28.dp))
-                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.35f))
-                    .border(5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f), RoundedCornerShape(28.dp))
-                    .border(2.5.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f), RoundedCornerShape(28.dp)),
+                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f))
+                    .border(5.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(28.dp))
+                    .border(2.5.dp, MaterialTheme.colorScheme.onSurface, RoundedCornerShape(28.dp)),
             ) {
                 if (bgSource != null) {
                     DynamicBackground(source = bgSource, tuning = app.perfTuning, modifier = Modifier.fillMaxSize())
@@ -300,11 +300,11 @@ private fun AxelAppRoot(app: AxelApplication) {
                     Modifier.fillMaxSize().background(
                         Brush.verticalGradient(
                             listOf(
-                                Color.Black.copy(alpha = 0.55f),
-                                Color.Black.copy(alpha = 0.18f),
-                                Color.Transparent,
-                                Color.Black.copy(alpha = 0.22f),
-                                Color.Black.copy(alpha = 0.55f),
+                                MaterialTheme.colorScheme.surface.copy(alpha = 0.62f),
+                                MaterialTheme.colorScheme.surface.copy(alpha = 0.30f),
+                                MaterialTheme.colorScheme.surface.copy(alpha = 0.10f),
+                                MaterialTheme.colorScheme.surface.copy(alpha = 0.34f),
+                                MaterialTheme.colorScheme.surface.copy(alpha = 0.62f),
                             )
                         )
                     )
@@ -322,7 +322,7 @@ private fun AxelAppRoot(app: AxelApplication) {
                                 MainTab.SETTINGS -> "Setting"
                             },
                             style = MaterialTheme.typography.titleLarge,
-                            color = Color.White,
+                            color = MaterialTheme.colorScheme.onSurface,
                             fontWeight = FontWeight.Bold,
                         )
                         Spacer(Modifier.weight(1f))
@@ -484,7 +484,7 @@ private fun AxelHome(
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Instance (" + state.instances.size + ")", style = MaterialTheme.typography.titleMedium, color = Color.White)
+                Text("Instance (" + state.instances.size + ")", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
                 Spacer(Modifier.weight(1f))
                 OutlinedButton(onClick = { importLauncher.launch(arrayOf("application/zip", "application/octet-stream")) }) {
                     Text("Import .zip")
@@ -493,8 +493,8 @@ private fun AxelHome(
                 Button(onClick = onOptimizeSelected) { Text("Optimalkan (AOE)") }
             }
             Spacer(Modifier.height(8.dp))
-            state.ramWarning?.let { Text(it, color = MaterialTheme.colorScheme.errorContainer, style = MaterialTheme.typography.bodySmall); Spacer(Modifier.height(6.dp)) }
-            state.error?.let { Text(it, color = MaterialTheme.colorScheme.errorContainer, style = MaterialTheme.typography.bodySmall); Spacer(Modifier.height(6.dp)) }
+            state.ramWarning?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall); Spacer(Modifier.height(6.dp)) }
+            state.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall); Spacer(Modifier.height(6.dp)) }
 
             // Wizard kini popup tengah layar (Dialog di dalam CreateInstanceWizard);
             // daftar instance tetap tampil di belakangnya.
@@ -508,7 +508,7 @@ private fun AxelHome(
             }
             if (state.instances.isEmpty() && !state.loading) {
                 Text("Belum ada instance. Ketuk + untuk membuka wizard pembuatan (versi Mojang resmi + loader, diunduh sungguhan).",
-                    style = MaterialTheme.typography.bodyMedium, color = Color.White)
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
             } else {
                 LazyVerticalGrid(
                     columns = GridCells.Adaptive(minSize = 260.dp),
@@ -617,7 +617,7 @@ private fun MusicPanel() {
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f)),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f)),
     ) {
         Column(Modifier.padding(16.dp)) {
             Text("🎵 Music Player", style = MaterialTheme.typography.titleMedium)
@@ -650,7 +650,7 @@ private fun SettingsPanel(
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f)),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f)),
     ) {
         Column(Modifier.padding(16.dp)) {
             Text("⚙ Setting", style = MaterialTheme.typography.titleMedium)
