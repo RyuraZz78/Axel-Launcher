@@ -1,0 +1,21 @@
+# Axel Launcher - jangan pernah commit kredensial / hasil build lokal
+*.iml
+.gradle/
+/local.properties
+/.idea/
+.DS_Store
+/build/
+*/build/
+app/build/
+captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab
+app/release/
+*.jks
+*.keystore
+keystore.properties
+*.log
+# folder upload dari chat, bukan bagian proyek
+/uploads/

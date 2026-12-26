@@ -1,0 +1,242 @@
+# Konteks Proyek — Axel Launcher
+
+Dokumen ini adalah konteks utama proyek untuk siapa pun (manusia atau agen) yang
+melanjutkan pengembangan di folder lokal `Documents/AxelLauncher`. Baca ini dulu
+sebelum mengubah kode. **Perbarui dokumen ini setiap ada perubahan arsitektur,
+versi, atau keputusan teknis penting.**
+
+## 1. Tujuan & Status
+
+- **Axel Launcher**: launcher Minecraft Java Edition untuk Android, UI landscape,
+  Kotlin + Jetpack Compose. Gaya PojavLauncher, tanpa root, semua perubahan bisa
+  dibalik (tidak mengubah file sistem).
+- **Target pengguna**: HP Android 10+ (minSdk 26, targetSdk 28, compileSdk 35).
+- **Versi saat ini**: `0.9.0` (versionCode 11) — lihat `app/build.gradle.kts`.
+- **Fitur utama**: Instance Manager, unduh Minecraft resmi dari Mojang (client,
+  assets, libraries, natives), Modrinth (cari + unduh mod), background dinamis +
+  palet warna, pemutar musik (Media3), overlay kontrol sentuh ala Bedrock,
+  mesin optimasi AOE (RAM/CPU/GPU/JVM perangkat), dan peluncuran game memakai
+  **metode PojavLauncher asli** (JRE17 OpenJDK-Android + bridge dari APK Pojav).
+- **Status jujur**: kode v0.9.0 belum pernah dikompilasi/diuji di perangkat oleh
+  agen pembuatnya (tidak ada Gradle/NDK di lingkungan agen). Kompilasi terjadi di
+  GitHub Actions (`.github/workflows/build-apk.yml`, `:app:assembleDebug`), lalu
+  APK debug diuji di HP. Jangan pernah mengklaim sudah teruji di device bila belum.
+
+## 2. Cara Build & Uji
+
+- **Lokal**: buka folder di Android Studio (JDK 17). Butuh NDK `26.3.11579265`
+  dan CMake `3.22.1` untuk `libaxelbridge.so`. Modul: `app` saja.
+- **CI**: push ke `RyuraZz78/Axel-Launcher` (branch `main`/`master`) → GitHub
+  Actions → artifact `axel-launcher-debug-apk`. Workflow memeriksa dulu bahwa
+  `AxelApplication.kt` dan `MainActivity.kt` tidak tertukar (pernah terjadi).
+- **Belum ada unit test** di repo (`app/src/test` belum ada).
+- **Alur uji di HP**:
+  1. Tab **Minecraft**: unduh versi (disarankan **MC 1.20.4 atau lebih lama**).
+  2. Tab **Mainkan**: tombol **⬇ Unduh JRE17 Pojav** (otomatis dari GitHub rilis
+     `PojavLauncherTeam/android-openjdk-build-multiarch`, tag `jre17-ec28559`).
+  3. Tombol **📦 Impor APK Pojav**: pilih file APK dari rilis resmi
+     `github.com/PojavLauncherTeam/PojavLauncher/releases` (APK tidak dipasang;
+     hanya artefak di dalamnya yang diekstrak).
+  4. Tekan **▶ Mainkan** saat semua status ✓.
+  5. Saat gagal: logcat tag `AxelBridge` (C++), `AxelJvm` (stdout/stderr JVM),
+     `AxelPojav` (impor APK); file log `files/logs/axel-jvm.log` di folder game.
+
+## 3. Peta Folder
+
+```
+app/src/main/cpp/axel_bridge.cpp     JNI libaxelbridge: peluncur JVM (jalur Pojav + cadangan)
+app/src/main/cpp/CMakeLists.txt      definisi libaxelbridge.so
+app/src/main/java/org/lwjgl/glfw/CallbackBridge.java
+                                     kelas ART yang dicari libpojavexec.so (JANGAN dihapus)
+app/src/main/java/com/axel/launcher/
+  AxelApplication.kt, MainActivity.kt  Application + navigation rail 7 tab landscape
+  core/memory/MemoryGuard.kt         validasi alokasi RAM vs perangkat
+  core/optimal/*                     AOE: DeviceDetector, Cpu/Gpu/JvmOptimizer,
+                                     SmartRamManager, ThermalManager, PerformanceMonitor,
+                                     ModCompatibilityEngine, OptimizationEngine, MinecraftProfiles
+  core/perf/PotatoMode.kt            mode hemat untuk HP lemah
+  core/theme/*                       AxelTheme, BackgroundPalette, DynamicColorExtractor
+  feature/background/*               DynamicBackground, BackgroundSettings
+  feature/dashboard/PerformanceDashboard.kt
+  feature/instance/*                 InstanceModels, InstanceRepository (JSON per instance),
+                                     InstanceViewModel
+  feature/minecraft/*                MojangClient (API resmi Mojang, streaming, SHA-1),
+                                     MinecraftDownloadPanel
+  feature/modrinth/*                 ModrinthClient (API v2), DownloadQueue
+  feature/music/*                    MusicPlayerController (Media3), MusicStreamResolver (stub)
+  feature/touchcontrol/*             ControlPanel, OverlayConfig, TouchOverlay (keycode GLFW)
+  feature/launch/                    LaunchProfile (profil + AOE), RuntimeManager (status +
+                                     buildLaunchSpec), GameLaunchPanel (tab Mainkan),
+                                     GameScreen (SurfaceView + overlay input)
+  feature/launch/runtime/PojavRuntimeInstaller.kt
+                                     unduh/ekstrak JRE17, impor APK Pojav, impor zip/tar.xz,
+                                     TarReader streaming
+  feature/launch/nativebridge/NativeBridge.kt
+                                     wrapper JNI satu-satunya titik kontak Kotlin ↔ C++
+app/proguard-rules.pro               keep rule JNI (NativeBridge, CallbackBridge, model)
+.github/workflows/build-apk.yml      CI build debug APK
+README.md                            ringkasan arsitektur & catatan jujur
+PANDUAN-PUSH.md                      panduan unggah ke GitHub
+```
+
+## 4. Arsitektur Peluncuran (v0.9.0, metode Pojav)
+
+Lokasi data runtime: `filesDir/runtime/` (`jre17/`, `lwjgl-bridge/`,
+`lwjgl-bridge/jars/`). File game: `filesDir/...` sesuai `MojangClient`/panel.
+
+1. **JRE17 OpenJDK-Android** (`PojavRuntimeInstaller.downloadAndInstallJre`):
+   unduh `.tar.xz` resmi per-ABI (arm64/x86_64/arm/x86), ekstrak streaming
+   dengan `TarReader` + `XZInputStream` ke `runtime/jre17/` (flatten satu folder
+   pembungkus). `libjvm.so` ada di `jre17/lib/server/`.
+2. **Impor APK Pojav** (`importPojavApk`): salin APK ke cache, pindai 2 kali
+   dengan `java.util.zip.ZipFile`:
+   - `lib/<abi>/*.so` (ABI perangkat diprioritaskan) → `runtime/lwjgl-bridge/` datar
+     (termasuk `libpojavexec.so`, `libgl4es_114.so`, `liblwjgl*.so`, `libopenal.so`,
+     `libfreetype.so`, `libjnidispatch.so`).
+   - `assets/**/lwjgl-glfw-classes.jar` → `runtime/lwjgl-bridge/jars/` (LWJGL fork
+     sisi JRE: `org.lwjgl.glfw.GLFW` versi Pojav).
+   Jangan menolak APK hanya karena jar tidak ada (ekstrak .so tetap jalan; status
+   bridge akan ✗ secara jujur). Lindungi path traversal.
+3. **`RuntimeManager.status()`**: memeriksa file Mojang + JRE + bridge Pojav
+   (`isPojavBridgeInstalled` = `libpojavexec.so` + `libgl4es_114.so` +
+   `lwjgl-glfw-classes.jar` tidak kosong) + memanggil `NativeBridge.ensureLoaded()`.
+   `RuntimeStatus.playable` menentukan munculnya tombol "▶ Mainkan".
+4. **`RuntimeManager.buildLaunchSpec()`**: menyusun dari `version.json` resmi:
+   - classpath: `lwjgl-glfw-classes.jar` **paling depan**, jar lain di
+     `lwjgl-bridge/**`, client.jar, library Maven Mojang yang lolos rule linux
+     dan ada di disk.
+   - argumen JVM: opsi AOE dari `profile.jvmArgs` (hanya yang diawali `-`, bukan
+     `--`; opsi yang ditimpa dibuang) + opsi wajib Pojav (`-Djava.home`,
+     `-Duser.home`, `-Dos.name=Linux`, `-Dos.version=Android-<REL>`,
+     `-Dorg.lwjgl.opengl.libname=libgl4es_114.so`, `-Dorg.lwjgl.freetype.libname=…`,
+     `-Dglfwstub.windowWidth/Height/initEgl=false`, `-Djna.boot.library.path`,
+     `-Dlog4j2.formatMsgNoLookups=true`, `-XX:ActiveProcessorCount`, dst).
+   - argumen game: `--username --version --gameDir --assetsDir --assetIndex --uuid
+     --accessToken 0 --userType legacy --versionType release`.
+   - env `AXEL_*` (kontrak dengan C++): `AXEL_RUNTIME_ROOT`, `AXEL_JVM_HOME`,
+     `AXEL_LIB_DIR`, `AXEL_CLASSPATH`, `AXEL_MAIN_CLASS`, `AXEL_GAME_ARGS`
+     (baris dipisah `\n`), `AXEL_GAME_DIR`, `AXEL_WINDOW_WIDTH/HEIGHT`.
+   - env proses Pojav: `JAVA_HOME`, `HOME`, `TMPDIR`, `LD_LIBRARY_PATH`,
+     `LIBGL_MIPMAP/NOERROR/NOINTOVLHACK/NORMALIZE`, `LIBGL_ES=3`,
+     `FORCE_VSYNC=false`, `POJAV_RENDERER=opengles3`, `AWTSTUB_WIDTH/HEIGHT`,
+     `POJAV_NATIVEDIR`.
+   Jangan hapus `FORCE_VSYNC`/`POJAV_RENDERER` (kode Pojav membaca keduanya).
+5. **C++ `axel_bridge.cpp`** (`libaxelbridge.so`):
+   - `nativeStartGame` (thread ART): `ensurePojavRegistered()` → `dlopen
+     libpojavexec.so` (RTLD_NOW|RTLD_GLOBAL) → panggil `JNI_OnLoad(vm ART)` →
+     `dlsym` `VMLauncher_launchJVM`, `JREUtils_setupBridgeWindow/releaseBridgeWindow/
+     setLdLibraryPath`, `critical_send_*` → simpan `winW/winH` dari `AXEL_WINDOW_*`.
+     Kelas `org.lwjgl.glfw.CallbackBridge` (di Java app) wajib ada dan tidak boleh
+     di-obfuscate. `FindClass` harus berjalan di thread Java pemanggil.
+   - thread game `runPojavLaunch`: attach ART, `applyEnv` (semua env non-`AXEL_`),
+     `LD_LIBRARY_PATH` = `<jre>/lib/server:` + env Kotlin, `dlopen` libjli/libjvm
+     dan semua `.so` di `lib`, `lib/server`, `lib/jli`, `setupBridgeWindow(surface)`
+     (wajib; ANativeWindow dari SurfaceView), `chdir(gameDir)`, susun argv
+     `["java", jvmArgs..., "-cp", classpath, mainClass, gameArgs...]` →
+     `VMLauncher.launchJVM` (di dalamnya `JLI_Launch` membuat JVM di proses yang
+     sama; Pojav sendiri menaruh `"java"` di indeks 0 pada list argumennya).
+     `rc != 0` → status `GAGAL: JVM Minecraft berhenti dengan kode N`; `rc == 0`
+     → `SELESAI: ...`. Stdout/stderr JVM dialihkan ke logcat `AxelJvm` + file
+     `logs/axel-jvm.log` (`redirectJvmOutput`, thread `jvmLogThread`).
+   - jalur cadangan `runDirectLaunch` (`JNI_CreateJavaVM` + `main`) hanya dipakai
+     bila `libpojavexec.so` tidak ada; tidak bisa menggambar game.
+   - input `nativeSendInput(eventType, a, b, c)`: 1=KEY_DOWN, 2=KEY_UP (keycode
+     GLFW, a; `sendChar` untuk 32..126 saat down), 3=TOUCH_MOVE (a,b 0..1 →
+     piksel jendela), 4=TOUCH_DOWN (kursor + mouse kiri tekan), 5=TOUCH_UP,
+     6=SCROLL (a=xoffset, b=yoffset). `sendScreenSize(winW, winH)` dikirim sekali
+     sebelum event pertama. Semua lewat `critical_send_*` bila tersedia.
+   - `nativeStatus()`: "Siap." / "MEMULAI:" / "MENYIAPKAN:" / "MEMUAT_JVM:" /
+     "MEMBUAT_JVM:" / "MENJALANKAN:" / "SELESAI:" / "GAGAL:" / "BELUM_TERSEDIA:" /
+     "SEDANG_BERJALAN:".
+   - **JVM hanya bisa dijalankan sekali per proses**: percobaan kedua mengembalikan
+     GAGAL "sudah pernah dijalankan… force stop". Ini disengaja.
+   - **JANGAN memanggil `JREUtils.initializeHooks`/`setupExitMethod`** dari Axel:
+     hook exit Pojav memanggil `nominal_exit` yang butuh state yang tidak kita isi
+     (bisa SIGSEGV). Hook exit memang dilewati.
+   - Saat JRE memuat `libpojavexec.so` lewat `System.loadLibrary("pojavexec")`,
+     `JNI_OnLoad` dipanggil lagi dengan vm JRE (cabang yang mengisi `runtimeJavaVMPtr`);
+     ini normal dan diandalkan GLFW Pojav.
+6. **Kotlin `NativeBridge`**: `ensureLoaded()`, `startGame(surface, args, env)`,
+   `status()`, `sendInput(eventType, a, b, c)`; konstanta di `InputEvent`.
+   Nama simbol JNI harus cocok dengan `Java_com_axel_launcher_feature_launch_nativebridge_NativeBridge_*`
+   di C++ (`nativeStartGame`, `nativeStatus`, `nativeSendInput`).
+7. **`GameScreen`**: `SurfaceView` + `TouchOverlay`. Drag = TOUCH_DOWN/MOVE/UP.
+   Tombol overlay → keycode GLFW: JUMP 32 (Space), SNEAK 340 (Left Shift),
+   SPRINT 341 (Left Ctrl), INVENTORY 69 (E), HOTBAR 49 (1). Status bridge
+   dipoll tiap 500 ms; kegagalan ditampilkan jujur di kartu.
+
+## 5. Aturan & Konvensi (WAJIB)
+
+- **Jangan hapus fitur yang ada** dan jangan ganti implementasi nyata dengan
+  placeholder/dummy. Jangan menghapus panggilan `NativeBridge` atau mengganti
+  sistem peluncuran dengan tiruan.
+- Pertahankan paket & arsitektur yang ada (`com.axel.launcher.feature.*`,
+  `core.*`). Cek hubungan API antar-file sebelum mengubah tanda tangan.
+- UI update hanya lewat ViewModel + `StateFlow`; jangan simpan `Context`/`Activity`
+  di singleton; Context hanya `applicationContext` di repository/installer.
+- Semua unduhan/ekstraksi besar wajib streaming (`BufferedInputStream`, buffer
+  64 KB, `FileOutputStream`), tidak pernah `readBytes()` untuk file besar.
+- Singletons hanya `object` tanpa Context (mis. `NativeBridge`, `PotatoMode`).
+- Android 10+ tanpa root; `targetSdk = 28` **disengaja** agar `dlopen` kode native
+  dari `filesDir` (JRE/bridge) diizinkan — jangan naikkan tanpa solusi lain.
+- `ProGuard`: pertahankan `-keep` untuk `NativeBridge`, `org.lwjgl.glfw.CallbackBridge`,
+  model serialisasi.
+- **Komentar blok Kotlin bersarang**: jangan pernah menulis urutan `/*` di dalam
+  KDoc/komentar blok (mis. glob `*.so` setelah garis miring).
+- Teks UI dan pesan error dalam **bahasa Indonesia**, jujur apa adanya
+  ("BELUM_TERSEDIA", "GAGAL", daftar kekurangan).
+- JANGAN pakai `android.view.Surface` di tipe publik kecuali di parameter `Any?`
+  pada `NativeBridge` (agar tidak bocor).
+- Jangan mengklaim sudah dikompilasi/diuji bila belum; jika hanya cek statis,
+  katakan begitu.
+- Setelah mengubah kode: perbarui versi di `app/build.gradle.kts`
+  (versionCode +1, versionName), perbarui `README.md`/`AGENTS.md` bila relevan,
+  dan lakukan cek statis (keseimbangan kurung, grep pemanggil & simbol JNI).
+
+## 6. Batasan & Hal yang Belum Selesai
+
+- Hanya JRE17 yang diunduh otomatis; MC yang butuh Java 21 (≥1.20.5) akan
+  memunculkan peringatan. Rekomendasi: MC ≤ 1.20.4.
+- Renderer: **OpenGL ES 3 via GL4ES** (`opengles3`). Vulkan/zink (butuh OSMesa)
+  belum dikejar.
+- `MusicStreamResolver` masih stub (endpoint YouTube tidak di-hardcode karena
+  rapuh & melanggar ToS); pemutar Media3 siap dipakai untuk sumber yang sah.
+- Login online (Microsoft) belum ada — akun offline (`accessToken 0`).
+- `dummyMemory()` di `GameLaunchPanel` hanya fallback pratinjau bila
+  `deviceMemory` tidak diberikan.
+- `lib/arm64-v8a` dll. TIDAK dibundel di APK Axel; JRE dan bridge diimpor saat
+  runtime dari sumber resmi (lihat bagian 4).
+- `importRuntimeZip`/`importLwjglZip` (jalur zip lama) masih ada untuk
+  kompatibilitas; bridge dianggap siap hanya lewat `isPojavBridgeInstalled()`.
+
+## 7. Langkah Berikutnya (ide, belum dikerjakan)
+
+1. Verifikasi build CI v0.9.0 dan uji di HP; kumpulkan logcat `AxelBridge`/
+   `AxelJvm` bila gagal, perbaiki argumen/env atau urutan inisialisasi.
+2. Tangani restart setelah game ditutup tanpa force stop (mis. minta pengguna
+   menutup aplikasi atau menampilkan instruksi jelas — saat ini kartu GAGAL
+   sudah menyarankan force stop).
+3. Dukungan JRE21 (unduh runtime kedua) untuk MC 1.20.5+ dan pemilihan otomatis
+   berdasarkan `javaVersion.majorVersion`.
+4. Dukungan mod loader (Forge/Fabric/Quilt) di `buildLaunchSpec` & unduhan.
+5. Login Microsoft resmi (OAuth device code) untuk akun online.
+6. Uji unit untuk `RuntimeManager` (rule linux, penyusunan argumen) dan
+   `PojavRuntimeInstaller` (nama entry, pemilihan ABI).
+
+## 8. Riwayat Singkat Versi
+
+- 0.3.0–0.8.2: UI landscape, tema kontras, 7 tab, unduhan Mojang resmi, JRE17
+  Pojav, impor LWJGL zip, `RuntimeManager`, NativeBridge, GameScreen.
+- 0.9.0: jalur Pojav asli — impor APK PojavLauncher resmi (`importPojavApk`),
+  kelas ART `org.lwjgl.glfw.CallbackBridge`, `axel_bridge.cpp` ditulis ulang
+  (JNI_OnLoad ART, setupBridgeWindow, VMLauncher.launchJVM, `critical_send_*`,
+  log JVM ke logcat `AxelJvm` + file), argumen/env gaya Pojav di
+  `buildLaunchSpec`, keycode GLFW di overlay, status JNI memuat `libaxelbridge`,
+  keep rule ProGuard, versi 0.9.0/11.
+
+## 9. Alur Update di Folder Lokal
+
+- Folder proyek lokal: `Documents/AxelLauncher` (di perangkat pengguna).
+- Setiap update: ubah file di folder ini/workspace, samakan dengan folder lokal
+  (salin/timpa atau via git), lalu build lewat Android Studio atau push ke GitHub
+  untuk CI. Jangan menyimpan kredensial (token GitHub, keystore, dll.) di repo.

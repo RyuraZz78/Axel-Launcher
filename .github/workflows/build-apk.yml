@@ -1,0 +1,79 @@
+name: Build Android APK
+
+# Compile-check tanpa Android Studio: push ke GitHub lalu lihat tab Actions.
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+  workflow_dispatch:
+
+concurrency:
+  group: build-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Assemble Debug APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # Penjaga file tertukar: isi AxelApplication.kt dan MainActivity.kt
+      # pernah tertukar saat upload manual, menghasilkan puluhan error
+      # berantai. Cek ini gagal-cepat dengan pesan jelas bila terulang.
+      - name: Verify key files are not swapped
+        run: |
+          APP=app/src/main/java/com/axel/launcher/AxelApplication.kt
+          MAIN=app/src/main/java/com/axel/launcher/MainActivity.kt
+          grep -q "class AxelApplication" "$APP" || { echo "ERROR: AxelApplication.kt tidak berisi class AxelApplication (mungkin tertukar dengan MainActivity.kt)"; exit 1; }
+          grep -q "class MainActivity" "$MAIN" || { echo "ERROR: MainActivity.kt tidak berisi class MainActivity (mungkin tertukar dengan AxelApplication.kt)"; exit 1; }
+          echo "OK: AxelApplication.kt & MainActivity.kt berisi class yang benar."
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      # JANGAN pakai android-actions/setup-android@v3: di runner terbaru ia
+      # gagal memasang package lama 'tools' yang sudah tidak ada.
+      # Runner GitHub sudah punya Android SDK; kita pasang paket yang
+      # dibutuhkan proyek (compileSdk 35) langsung via sdkmanager.
+      - name: Install Android SDK packages (platform 35 + NDK + CMake)
+        run: |
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | head -n 1)"
+          echo "Using sdkmanager: $SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          "$SDKMANAGER" "platform-tools" "platforms;android-35" "build-tools;35.0.0" \
+            "ndk;26.3.11579265" "cmake;3.22.1"
+
+      - name: Generate Gradle wrapper if missing
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - run: |
+          if [ ! -f gradlew ]; then
+            gradle wrapper --gradle-version 8.9 --distribution-type bin
+          fi
+          chmod +x gradlew
+          ./gradlew --version
+
+      - name: Build debug APK (compile check)
+        run: ./gradlew :app:assembleDebug --stacktrace --no-daemon
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: axel-launcher-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14

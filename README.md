@@ -1,0 +1,185 @@
+# Axel Launcher — Minecraft Java Edition di Android
+
+Launcher ringan Kotlin + Jetpack Compose. Dokumen ini titik masuknya:
+arsitektur, struktur, cara menjalankan kode inti, dan batasan teknis jujur.
+
+---
+
+## 1. Ringkasan Arsitektur & Alur Anti-Memory-Leak
+
+### Layer (monorepo modul tunggal `app` dulu, split saat modul tumbuh)
+
+```
+UI (Compose, lifecycle-aware)
+  └─ ViewModel (StateFlow<T> immutable) — tidak pernah simpan Context
+       └─ Repository / UseCase (coroutine, Dispatchers.IO/Default)
+            ├─ InstanceStore   (file JSON per instance di filesDir/instances/<id>/)
+            ├─ ModrinthClient  (OkHttp streaming, pagination)
+            ├─ DownloadQueue   (1 worker, progress per item, bisa cancel)
+            ├─ RuntimeManager  (shared Java runtime di-cache, symlink/ref-count)
+            └─ MusicController (Media3, MediaSession dilepas via DisposableEffect)
+Native (opsional, fase lanjut)
+  └─ JNI bridge: hashing SHA-1 & ekstraksi ZIP besar (streaming, buffer 8–64KB)
+```
+
+### Aturan anti-leak yang ditegakkan di kode (bukan sekadar niat)
+
+| Risiko | Pencegahan di Axel |
+|---|---|
+| `Context`/`Activity` di singleton/ViewModel | ViewModel & repository hanya terima `applicationContext` sekali, atau lebih baik path `File` hasil resolve di `Application`. Callback UI selalu lewat `StateFlow`. |
+| Listener / player bocor | `DisposableEffect` di Compose: `onDispose { player.release(); exoPlayer.stop() }`. Service musik `onDestroy` wajib `release()`. |
+| Coroutine liar | Semua kerja di `viewModelScope` / scope milik Queue yang di-`cancel()` saat manager destroy. `ON_STOP` lifecycle → pause video & throttle animasi. |
+| Heap meledak saat unduh | OkHttp `ResponseBody.byteStream()` + `BufferedInputStream`, tulis per-chunk 8KB ke file, update progress per-chunk (throttle 100ms). Tidak pernah `readBytes()` untuk file besar. |
+| Bitmap raksasa | Coil `size(screenPx)`, `memoryCachePolicy` dibatasi di Potato Mode. Palette diekstrak dari bitmap yang sudah di-downscale (max 112px sisi terpanjang). |
+| Daftar panjang | `LazyColumn`/`LazyGrid` + pagination Modrinth (`offset`/`limit`), bukan load semua. |
+| LMK (Low Memory Killer) | Alokasi RAM JVM per instance divalidasi terhadap `ActivityManager.memoryClass` / total RAM device (lihat `MemoryGuard`). Potato Mode menolak alokasi > 50% RAM fisik. |
+
+### Alur data tipikal
+`MainActivity` → `AxelAppNav` (Compose Navigation) → Screen (collect `StateFlow`
+via `collectAsStateWithLifecycle`) → ViewModel → Repository → DISK/JARINGAN.
+Tidak ada global `var` yang menahan referensi layar.
+
+---
+
+## 2. Struktur Folder Proyek
+
+```
+AxelLauncher/
+├─ settings.gradle.kts / build.gradle.kts          # root build, plugin versions
+├─ gradle/libs.versions.toml                       # katalog versi (satu sumber)
+├─ gradle/wrapper/
+├─ app/
+│  ├─ build.gradle.kts                             # Compose, Media3, Coil, OkHttp
+│  ├─ src/main/
+│  │  ├─ AndroidManifest.xml
+│  │  ├─ java/com/axel/launcher/
+│  │  │  ├─ MainActivity.kt                        # entry, tidak simpan Context global
+│  │  │  ├─ AxelApplication.kt                     # inisialisasi store (applicationContext saja)
+│  │  │  ├─ core/
+│  │  │  │  ├─ theme/DynamicColorExtractor.kt     # Palette ringan → aksen UI
+│  │  │  │  ├─ theme/AxelTheme.kt                 # Material You + fallback dinamis
+│  │  │  │  ├─ memory/MemoryGuard.kt              # deteksi RAM, validasi alokasi JVM
+│  │  │  │  └─ perf/PotatoMode.kt                 # profil Ultra Low-End (cache, blur, animasi)
+│  │  │  ├─ feature/instance/
+│  │  │  │  ├─ InstanceModels.kt                  # Instance, LoaderType, status
+│  │  │  │  ├─ InstanceRepository.kt              # CRUD + duplikasi + playtime
+│  │  │  │  └─ InstanceViewModel.kt
+│  │  │  ├─ feature/modrinth/
+│  │  │  │  ├─ ModrinthClient.kt                  # API v2: search, versions (streaming)
+│  │  │  │  ├─ DownloadQueue.kt                  # queue, progress, cancel
+│  │  │  │  └─ ModManagerViewModel.kt
+│  │  │  ├─ feature/background/
+│  │  │  │  └─ DynamicBackground.kt               # gambar/video, pause ON_STOP, throttled
+│  │  │  ├─ feature/music/
+│  │  │  │  ├─ MusicStreamResolver.kt            # interface extractor (modular, bisa diganti)
+│  │  │  │  └─ MusicPlayerController.kt           # Media3 session lifecycle-safe
+│  │  │  ├─ feature/touchcontrol/
+│  │  │  │  ├─ OverlayConfig.kt                   # tema Nebula/Kosmik/Minimal + layout
+│  │  │  │  └─ TouchOverlay.kt                    # D-pad, tombol, hotbar (Compose)
+│  │  │  └─ feature/launch/
+│  │  │     └─ LaunchProfile.kt                   # argumen JVM, validasi LMK sebelum play
+│  │  └─ res/ (mipmap, values, xml/file_paths.xml)
+│  └─ cpp/ (fase 2, opsional) CMakeLists.txt + hashing JNI streaming
+└─ docs/ARCHITECTURE.md                            # versi panjang dokumen ini
+```
+
+> Modul Gradle terpisah (`:core`, `:feature-*`) sengaja **belum** dibuat:
+> satu modul `app` lebih cepat dirawat untuk proyek solo, dan paket-paket di
+> atas sudah memetakan batas modul agar split nanti tinggal pindah folder.
+
+---
+
+## 3. Kode Inti (di dalam `app/src/main/java/com/axel/launcher/`)
+
+- **`core/theme/DynamicColorExtractor.kt`** — ekstrak warna dominan dari
+  gambar/frame video di background thread, bitmap di-downscale dulu, hasil
+  jadi `ColorScheme` aksen. Tidak menahan `Context` (bitmap diteruskan).
+- **`core/theme/AxelTheme.kt`** — tema minimalis Material You; memakai hasil
+  ekstraksi bila tersedia, fallback ke skema statis.
+- **`feature/instance/*`** — model instance (versi MC, loader
+  Fabric/Forge/NeoForge/Quilt, RAM khusus, folder terisolasi), CRUD,
+  duplikasi, playtime, jumlah mod.
+- **`feature/modrinth/ModrinthClient.kt`** — Modrinth API v2: pencarian
+  terpaginasi, daftar versi yang cocok (game version + loader), unduhan
+  streaming dengan progress + cancel lewat `DownloadQueue`.
+- **`feature/background/DynamicBackground.kt`** — gambar (Coil, ukuran
+  layar) atau video pendek looped+mute (Media3 `ExoPlayer`), auto-pause
+  saat `ON_STOP` / saat game berjalan.
+- **`feature/music/*`** — pemutar ringan berbasis *stream resolver* modular:
+  UI hanya tahu `resolve(query/id) -> audioStreamUrl`. Implementasi
+  resolver YouTube Music adalah **stub berantarmuka jelas** (lihat catatan
+  teknis §4 — endpoint YouTube sering berubah & sensitif ToS).
+  Kontrol: play/pause, next/prev, seek, volume, ducking opsional.
+- **`feature/touchcontrol/*`** — overlay ala Bedrock: joystick/D-pad, jump,
+  sneak, sprint, hotbar, gesture kamera. Tema **Nebula** (ungu-biru galaksi,
+  glow lembut), **Kosmik** (hitam-bintang, aksen sian), dan Minimal.
+  Posisi/ukuran/transparansi per-tombol bisa dikustomisasi & disimpan.
+- **`core/perf/PotatoMode.kt` + `core/memory/MemoryGuard.kt`** — profil HP
+  kentang: batasi cache UI, matikan blur real-time & animasi berat, batasi
+  resolusi background, pause throttle saat unduh/battery saver, dan
+  peringatan realistis alokasi RAM JVM.
+
+---
+
+## 4. Catatan Jujur & Teknis: Minecraft Java di Android
+
+Ini bagian terpenting — jangan lewati sebelum menulis kode launch.
+
+1. **Tidak ada JVM desktop di Android.** Android memakai ART (bukan
+   OpenJDK desktop), dan Minecraft Java dibangun untuk JVM + LWJGL +
+   OpenGL desktop. Axel (sejak v0.9.0) memakai metode PojavLauncher
+   secara konkret, bukan tiruan:
+   - **JRE17 OpenJDK-Android** resmi PojavLauncherTeam diunduh otomatis
+     dari GitHub release ke `filesDir/runtime/jre17/`.
+   - **Bridge Pojav** diimpor dari APK PojavLauncher resmi lewat SAF:
+     `lib/<abi>/*.so` (termasuk `libpojavexec.so`, `libgl4es_114.so`,
+     LWJGL Pojav) diratakan ke `filesDir/runtime/lwjgl-bridge/` dan
+     `lwjgl-glfw-classes.jar` ke `runtime/lwjgl-bridge/jars/`.
+   - **`libaxelbridge.so`** (C++, `app/src/main/cpp/axel_bridge.cpp`)
+     memuat `libpojavexec.so`, memanggil `JNI_OnLoad` dari thread ART
+     (kelas `org.lwjgl.glfw.CallbackBridge` di APK Axel adalah pasangan
+     ART-nya), memasang environment + argumen JVM gaya Pojav
+     (`JREUtils.getJavaArgs`), lalu memanggil `VMLauncher.launchJVM`
+     sehingga `JLI_Launch` menjalankan JVM Minecraft di proses yang sama.
+   - Input overlay sentuh dikirim lewat `critical_send_key` /
+     `critical_send_cursor_pos` / `critical_send_mouse_button` milik
+     `libpojavexec.so`; stdout/stderr JVM masuk logcat `AxelJvm` dan
+     `<gameDir>/logs/axel-jvm.log`.
+   Yang belum ada di repo ini: kompilasi/uji di perangkat nyata (dilakukan
+   lewat GitHub Actions + HP pengguna). Hanya JRE17 yang tersedia, jadi
+   MC 1.20.4 atau lebih lama yang disarankan.
+2. **Performa & kompatibilitas rendahan.** Banyak mod/loader berat,
+   shader, dan versi MC terbaru tidak akan jalan mulus di HP low-end;
+   beberapa tidak jalan sama sekali (butuh OpenGL 3.2+/4.x murni,
+   ekstensi GPU tertentu). Potato Mode mengurangi beban UI launcher,
+   tapi tidak mengubah hukum fisika GPU HP kentang.
+3. **RAM adalah batas keras.** Alokasi JVM (`-Xmx`) yang terlalu besar
+   justru memicu LMK. `MemoryGuard` memvalidasi: alokasi disarankan
+   ≤ 50% RAM fisik (dan melihat `memoryClass` bila device membatasi
+   heap per-proses). Di HP 3–4 GB, 1–1.5 GB per instance realistis.
+4. **YouTube Music / extractor rapuh.** Endpoint & format stream
+   YouTube berubah berkala, dibatasi bot-detection, dan penggunaan
+   untuk audio-only di luar aplikasi resminya berisiko melanggar
+   Ketentuan Layanan YouTube. Karena itu arsitekturnya modular:
+   `MusicStreamResolver` adalah interface — implementasi konkret
+   bisa diganti/diperbarui tanpa menyentuh UI/player, dan repo ini
+   hanya menyediakan stub-nya. Jangan meng-hardcode URL stream.
+5. **Keamanan & integritas file.** Selalu verifikasi SHA-1 file dari
+   Modrinth sebelum dipakai (`files[].hashes.sha1`), unduh via
+   streaming ke file temp lalu rename atomik, jangan pernah
+   `readBytes()` seluruh JAR mod ke RAM.
+6. **Lisensi.** Minecraft adalah milik Mojang/Microsoft; launcher
+   pihak ketiga tidak boleh mendistribusikan aset/game-nya. Axel
+   mengunduh dari sumber resmi (Mojang launcher CDN / Modrinth)
+   atas aksi pengguna.
+7. **Native C++/Rust via JNI** hanya untuk hashing/ekstraksi arsip
+   besar bila profiling menunjukkan perlu — Kotlin murni dengan
+   streaming I/O biasanya sudah cukup dan jauh lebih mudah dirawat.
+
+## Cara menjalankan (Android Studio)
+
+1. Buka folder ini di Android Studio (Hedgehog ke atas), Gradle sync.
+2. Pilih device/emulator API 26+ (disarankan 30+), tekan Run `app`.
+3. Kode inti di atas terkompilasi mandiri; fitur launch Minecraft
+   nyata & resolver YouTube adalah titik ekstensi yang ditandai
+   jelas di `RuntimeManager`/`MusicStreamResolver` (stub).
