@@ -7,7 +7,18 @@ import kotlinx.serialization.Serializable
 
 /** Fitur overlay yang bisa ditampilkan/disembunyikan per tema & profil. */
 @Serializable
-enum class OverlayFeature { JOYSTICK, DPAD, JUMP, SNEAK, SPRINT, FLY, HOTBAR, CAMERA_GESTURE, INVENTORY }
+enum class OverlayFeature {
+    JOYSTICK, DPAD, JUMP, SNEAK, SPRINT, FLY, HOTBAR, CAMERA_GESTURE, INVENTORY,
+    // Tombol tambahan yang bisa ditambahkan pengguna lewat menu Setting > Kontrol.
+    CHAT, DROP, PERSPECTIVE, PAUSE;
+
+    companion object {
+        /** Tombol tambahan (awalnya belum tampil sampai pengguna menambahkannya). */
+        val extraButtons: Set<OverlayFeature> = setOf(CHAT, DROP, PERSPECTIVE, PAUSE)
+        /** Fitur yang tampil secara default: semua kecuali gesture kamera & tombol tambahan. */
+        val defaultVisible: Set<OverlayFeature> = entries.toSet() - CAMERA_GESTURE - extraButtons
+    }
+}
 
 /**
  * Tema kontrol sentuh. Posisi/ukuran/transparansi tiap tombol disimpan
@@ -53,6 +64,10 @@ data class OverlayTheme(
             ControlButtonLayout(OverlayFeature.HOTBAR, 0f, 0.42f, 52f),
             ControlButtonLayout(OverlayFeature.DPAD, -0.38f, 0.05f, 96f),
             ControlButtonLayout(OverlayFeature.CAMERA_GESTURE, 0f, 0f, 48f, 0.6f),
+            ControlButtonLayout(OverlayFeature.CHAT, 0.44f, -0.30f, 52f),
+            ControlButtonLayout(OverlayFeature.DROP, 0.44f, 0.30f, 52f),
+            ControlButtonLayout(OverlayFeature.PERSPECTIVE, -0.44f, 0.05f, 52f),
+            ControlButtonLayout(OverlayFeature.PAUSE, -0.44f, -0.45f, 48f),
         )
 
         /** Nebula — ungu/biru galaksi, glow lembut, blur aktif. */

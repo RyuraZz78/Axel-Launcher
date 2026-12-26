@@ -161,7 +161,7 @@ class RuntimeManager(
 
     /**
      * Spesifikasi peluncuran JVM sesuai kontrak C++ (axel_bridge.cpp):
-     * [jvmArgs] = opsi JVM saja (profiler AOE, -Xmx, -Djava.library.path),
+     * [jvmArgs] = opsi JVM saja (-Xmx, -Djava.library.path, opsi wajib Pojav),
      * [env] berisi AXEL_JVM_HOME / AXEL_CLASSPATH / AXEL_MAIN_CLASS / AXEL_GAME_ARGS.
      */
     data class JvmLaunchSpec(
@@ -177,7 +177,7 @@ class RuntimeManager(
      * mengikuti peluncuran PojavLauncher v3_openjdk:
      *  - classpath: JAR LWJGL Pojav (runtime/lwjgl-bridge, lwjgl-glfw-classes.jar paling
      *    depan) → client.jar resmi → library Mojang berlayout Maven yang ada di disk
-     *  - opsi JVM: argumen AOE + opsi wajib Pojav (java.home, jna, glfwstub ukuran
+     *  - opsi JVM: opsi instance + opsi wajib Pojav (java.home, jna, glfwstub ukuran
      *    jendela, libgl4es_114.so, libfreetype.so, os.name/os.version, dst)
      *  - env: AXEL_* untuk C++ + environment JRE Pojav (JAVA_HOME, LD_LIBRARY_PATH,
      *    LIBGL_*, POJAV_RENDERER=opengles3, FORCE_VSYNC, ...)
@@ -190,6 +190,7 @@ class RuntimeManager(
         windowWidth: Int = 1280, windowHeight: Int = 720,
         loaderProfile: LoaderProfile? = null,
         extraJvmArgs: String = "",
+        renderer: String = "opengles3",
     ): JvmLaunchSpec {
         val versionDir = File(minecraftRoot, versionId)
         val clientJar = File(versionDir, "$versionId.jar")
@@ -299,11 +300,20 @@ class RuntimeManager(
             warnings += "Versi ini butuh Java $requiredJava tetapi JRE21 belum terpasang — kemungkinan gagal dimuat."
         }
         if (installer?.isPojavBridgeInstalled() != true) {
-            warnings += "Bridge Pojav belum lengkap — impor APK PojavLauncher resmi di tab Mainkan (libpojavexec.so + libgl4es_114.so + lwjgl-glfw-classes.jar)."
+            warnings += "Bridge Pojav belum lengkap — impor APK PojavLauncher resmi lewat panel Mainkan (libpojavexec.so + libgl4es_114.so + lwjgl-glfw-classes.jar)."
         } else if (cp.none { it.endsWith("lwjgl-glfw-classes.jar") }) {
             warnings += "lwjgl-glfw-classes.jar tidak ditemukan di runtime/lwjgl-bridge/jars — impor ulang APK Pojav."
         }
 
+        // Renderer grafis dari Setting (opengles3 / opengles2 / vulkan-eksperimental).
+        val rendererId = when (renderer.lowercase()) {
+            "opengles2", "vulkan", "opengles3" -> renderer.lowercase()
+            else -> "opengles3"
+        }
+        if (rendererId == "vulkan") {
+            warnings += "Renderer Vulkan/Zink bersifat eksperimental dan butuh driver Vulkan + library Zink — " +
+                "bila gagal, kembali ke OpenGL ES 3 di Setting."
+        }
         // Ukuran jendela GLFW (piksel) — sama dengan permukaan SurfaceView di GameScreen.
         val w = windowWidth.coerceAtLeast(320)
         val h = windowHeight.coerceAtLeast(240)
@@ -342,7 +352,7 @@ class RuntimeManager(
             gameDir.absolutePath,
 ).joinToString(":")
 
-        // Opsi JVM dari AOE: hanya opsi yang benar-benar opsi ('-'), bukan argumen
+        // Opsi JVM tambahan: hanya opsi yang benar-benar opsi ('-'), bukan argumen
         // game (mis. "--gameDir", nilainya) yang ikut tersimpan di profile.jvmArgs.
         // Opsi yang ditentukan ulang di bawah dibuang agar tidak bentrok.
         val replacedPrefixes = listOf(
@@ -433,9 +443,9 @@ class RuntimeManager(
             "LIBGL_NOERROR" to "1",
             "LIBGL_NOINTOVLHACK" to "1",
             "LIBGL_NORMALIZE" to "1",
-            "LIBGL_ES" to "3",
+            "LIBGL_ES" to if (rendererId == "opengles2") "2" else "3",
             "FORCE_VSYNC" to "false",
-            "POJAV_RENDERER" to "opengles3",
+            "POJAV_RENDERER" to rendererId,
             "AWTSTUB_WIDTH" to w.toString(),
             "AWTSTUB_HEIGHT" to h.toString(),
         )

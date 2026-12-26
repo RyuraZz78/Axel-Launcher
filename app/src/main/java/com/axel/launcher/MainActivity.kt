@@ -1,33 +1,37 @@
 package com.axel.launcher
 
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.provider.OpenableColumns
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -37,17 +41,19 @@ import com.axel.launcher.core.theme.AxelTheme
 import com.axel.launcher.core.theme.BackgroundPaletteReader
 import com.axel.launcher.core.theme.DynamicColorExtractor
 import com.axel.launcher.core.theme.ExtractedPalette
+import com.axel.launcher.feature.about.AboutPanel
 import com.axel.launcher.feature.background.BackgroundSource
 import com.axel.launcher.feature.background.DynamicBackground
-import com.axel.launcher.feature.dashboard.PerformanceDashboard
 import com.axel.launcher.feature.instance.InstanceViewModel
-import com.axel.launcher.feature.instance.LoaderType
-import com.axel.launcher.feature.launch.GameLaunchPanel
 import com.axel.launcher.feature.instance.CreateInstanceWizard
 import com.axel.launcher.feature.instance.ManageInstanceCard
+import com.axel.launcher.feature.launch.GameLaunchPanel
 import com.axel.launcher.feature.music.MusicPlayerController
-import com.axel.launcher.feature.music.StubMusicStreamResolver
+import com.axel.launcher.feature.music.MusicTrack
+import com.axel.launcher.feature.settings.GameSettings
+import com.axel.launcher.feature.settings.LaunchSettings
 import com.axel.launcher.feature.touchcontrol.ControlPanel
+import com.axel.launcher.feature.touchcontrol.ControlPrefs
 import com.axel.launcher.feature.touchcontrol.OverlayFeature
 import com.axel.launcher.feature.touchcontrol.OverlayTheme
 import kotlinx.coroutines.Dispatchers
@@ -56,10 +62,10 @@ import kotlinx.coroutines.withContext
 
 /**
  * Entry activity — LANDSCAPE (dikunci lewat manifest).
- * Layout mengikuti sketsa:
- *  [rail kiri tipis: back / instance / music / setting bawah]
- *  [kolom profil: tombol login / avatar player / kata-kata]
- *  [area utama kanan: background gambar/video + konten tab aktif]
+ * Layout:
+ *  [rail kiri tipis: logo/back, Instance, Music, Kontrol, About di paling bawah]
+ *  [kolom profil: tombol login / avatar player 3D]
+ *  [area utama kanan: background + konten tab + tombol Setting di kanan atas]
  */
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -78,10 +84,9 @@ class MainActivity : ComponentActivity() {
 
 private enum class MainTab(val label: String) {
     INSTANCE("Instance"),
-    DASHBOARD("Dashboard"),
     MUSIC("Music"),
     CONTROLS("Kontrol"),
-    PLAY("Mainkan"),
+    ABOUT("About"),
     SETTINGS("Setting"),
 }
 
@@ -104,10 +109,6 @@ private fun RailIcon(tab: MainTab, active: Boolean) {
             MainTab.INSTANCE -> {
                 rect(0.26f, 0.24f, 0.48f, 0.48f); line(0.26f, 0.36f, 0.74f, 0.36f); line(0.38f, 0.24f, 0.38f, 0.36f); line(0.62f, 0.60f, 0.62f, 0.72f)
             }
-            // Dashboard: garis grafik naik
-            MainTab.DASHBOARD -> {
-                line(0.18f, 0.30f, 0.38f, 0.48f); line(0.38f, 0.48f, 0.55f, 0.28f); line(0.55f, 0.28f, 0.82f, 0.42f); line(0.15f, 0.78f, 0.85f, 0.78f)
-            }
             // Music: not balok
             MainTab.MUSIC -> {
                 rect(0.28f, 0.52f, 0.18f, 0.30f, fill = true); line(0.46f, 0.58f, 0.46f, 0.24f); rect(0.46f, 0.24f, 0.28f, 0.14f, fill = true)
@@ -116,11 +117,11 @@ private fun RailIcon(tab: MainTab, active: Boolean) {
             MainTab.CONTROLS -> {
                 line(0.30f, 0.18f, 0.30f, 0.42f); line(0.18f, 0.30f, 0.42f, 0.30f); circ(0.68f, 0.30f, 0.055f, fill = true); circ(0.68f, 0.68f, 0.055f, fill = true)
             }
-            // Mainkan: segitiga play
-            MainTab.PLAY -> {
-                drawPath(androidx.compose.ui.graphics.Path().apply {
-                    moveTo(0.34f * s, 0.24f * s); lineTo(0.76f * s, 0.50f * s); lineTo(0.34f * s, 0.76f * s); close()
-                }, c, style = androidx.compose.ui.graphics.drawscope.Stroke(w * density))
+            // About: lingkaran info dengan titik & garis
+            MainTab.ABOUT -> {
+                circ(cx / s, cy / s, 0.34f)
+                circ(cx / s, 0.30f, 0.055f, fill = true)
+                line(cx / s, 0.44f, cx / s, 0.72f)
             }
             // Setting: gear dari lingkaran + jari
             MainTab.SETTINGS -> {
@@ -136,26 +137,23 @@ private fun RailIcon(tab: MainTab, active: Boolean) {
     }
 }
 
-private val QUOTES = listOf(
-    "Kreatifitas dimulai dari satu blok pertama.",
-    "Jangan takut mati, takut tidak pernah mencoba.",
-    "Redstone kecil bisa mengubah segalanya.",
-    "Dunia baru selalu menunggu untuk dijelajahi.",
-    "FPS stabil lebih penting daripada FPS maksimal.",
-    "HP kentang pun berhak bermain dengan nyaman.",
-)
-
 @Composable
 private fun AxelAppRoot(app: AxelApplication) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val bgSource = app.backgroundSettings.source
 
     // Nama player (login offline) — disimpan lokal, tanpa server.
     val playerPrefs = remember { context.getSharedPreferences("axel_player", Context.MODE_PRIVATE) }
     var playerName by remember { mutableStateOf(playerPrefs.getString("name", "Steve") ?: "Steve") }
     var showLoginDialog by remember { mutableStateOf(false) }
-    var quoteIndex by remember { mutableIntStateOf(0) }
+
+    // Kontrol sentuh & pengaturan peluncuran: state global agar perubahan di
+    // Setting langsung dipakai saat game dimulai (resolusi, FPS, renderer, overlay).
+    var overlayTheme by remember { mutableStateOf(ControlPrefs.loadTheme(context)) }
+    var overlayFeatures by remember { mutableStateOf(ControlPrefs.loadFeatures(context)) }
+    var launchSettings by remember { mutableStateOf(GameSettings.load(context)) }
+    val musicController = remember { MusicPlayerController(context.applicationContext) }
+    DisposableEffect(musicController) { onDispose { musicController.release() } }
 
     var palette by remember { mutableStateOf<ExtractedPalette?>(null) }
     LaunchedEffect(bgSource) {
@@ -169,16 +167,21 @@ private fun AxelAppRoot(app: AxelApplication) {
         bmp?.recycle()
     }
 
+    val versionName = remember {
+        runCatching {
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName
+        }.getOrNull() ?: "0.9.x"
+    }
+
     AxelTheme(extracted = palette) {
         val vm: InstanceViewModel = viewModel(
             factory = InstanceViewModel.Factory(app.instanceRepository, app.deviceMemory)
         )
         val state by vm.state.collectAsStateWithLifecycle()
         var tab by remember { mutableStateOf(MainTab.INSTANCE) }
-        // Instance yang baru selesai dibuat wizard -> panel Mainkan langsung membuka game.
+        // Instance yang sedang dibuka panel Mainkan (dipicu tombol PLAY / wizard selesai).
+        var launchInstanceId by remember { mutableStateOf<String?>(null) }
         var autoPlayInstanceId by remember { mutableStateOf<String?>(null) }
-        val plan by app.optimizationEngine.plan.collectAsStateWithLifecycle()
-        val perf by app.optimizationEngine.performanceMonitor.snapshot.collectAsStateWithLifecycle()
 
         val pickBackground = rememberLauncherForActivityResult(
             ActivityResultContracts.OpenDocument()
@@ -191,9 +194,22 @@ private fun AxelAppRoot(app: AxelApplication) {
             }
         }
 
+        fun saveOverlayTheme(updated: OverlayTheme) {
+            overlayTheme = updated
+            ControlPrefs.saveTheme(context, updated)
+        }
+        fun saveOverlayFeatures(updated: Set<OverlayFeature>) {
+            overlayFeatures = updated
+            ControlPrefs.saveFeatures(context, updated)
+        }
+        fun saveLaunchSettings(updated: LaunchSettings) {
+            launchSettings = updated
+            GameSettings.save(context, updated)
+        }
+
         Row(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
 
-            // ── KOLOM 1: rail navigasi kiri (logo AX di Home, back di tab lain; setting bawah) ──
+            // ── KOLOM 1: rail navigasi kiri (logo AX di Instance, back di tab lain, About di bawah) ──
             Column(
                 Modifier.width(68.dp).fillMaxHeight()
                     .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.97f))
@@ -201,8 +217,6 @@ private fun AxelAppRoot(app: AxelApplication) {
                     .padding(vertical = 10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                // Di Home (INSTANCE) tombol atas jadi logo "AX" tebal berwarna aksen;
-                // di tab lain tampil panah Back untuk kembali ke Home.
                 if (tab == MainTab.INSTANCE) {
                     Box(
                         Modifier.size(56.dp).clip(RoundedCornerShape(16.dp))
@@ -238,24 +252,21 @@ private fun AxelAppRoot(app: AxelApplication) {
                     }
                 }
                 Spacer(Modifier.height(10.dp))
-                // Navigasi bisa di-scroll (landscape pendek / font besar):
-                // weight(1f) tetap mendorong Setting ke bawah bila muat,
-                // dan daftar menumpuk aman bila tidak muat.
                 Column(
                     Modifier.weight(1f).verticalScroll(rememberScrollState()),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    MainTab.entries.filter { it != MainTab.SETTINGS }.forEach { t ->
+                    // Sidebar: Instance, Music, Kontrol (Mainkan dihapus; Setting di kanan atas).
+                    listOf(MainTab.MUSIC, MainTab.CONTROLS).forEach { t ->
                         RailButton(t, selected = tab == t) { tab = t }
                         Spacer(Modifier.height(6.dp))
                     }
-                    RailButton(MainTab.SETTINGS, selected = tab == MainTab.SETTINGS) {
-                        tab = MainTab.SETTINGS
-                    }
                 }
+                // About di paling bawah sidebar.
+                RailButton(MainTab.ABOUT, selected = tab == MainTab.ABOUT) { tab = MainTab.ABOUT }
             }
 
-            // ── KOLOM 2: login / avatar player / kata-kata ──
+            // ── KOLOM 2: login / avatar player ──
             Column(
                 Modifier.width(196.dp).fillMaxHeight()
                     .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.97f))
@@ -269,7 +280,6 @@ private fun AxelAppRoot(app: AxelApplication) {
 
                 Spacer(Modifier.height(12.dp))
 
-                // Avatar player — kartu tinggi seperti sketsa.
                 Card(
                     modifier = Modifier.fillMaxWidth().weight(1f),
                     shape = RoundedCornerShape(18.dp),
@@ -296,29 +306,9 @@ private fun AxelAppRoot(app: AxelApplication) {
                         )
                     }
                 }
-
-                Spacer(Modifier.height(12.dp))
-
-                // Kata-kata — ketuk untuk ganti kutipan.
-                Card(
-                    modifier = Modifier.fillMaxWidth().clickable { quoteIndex = (quoteIndex + 1) % QUOTES.size },
-                    shape = RoundedCornerShape(14.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.98f)
-                    ),
-                ) {
-                    Column(Modifier.padding(12.dp)) {
-                        Text("“${QUOTES[quoteIndex]}”", style = MaterialTheme.typography.bodyMedium)
-                        Spacer(Modifier.height(4.dp))
-                        Text("Ketuk untuk kata-kata lain", style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
             }
 
             // ── KOLOM 3: area utama — background gambar/video + konten ──
-            // Tepian background: sudut membulat besar (mulus) + tepian tebal
-            // berwarna aksen dengan dua lapis (luar tipis lembut, dalam tegas).
             Box(
                 Modifier.weight(1f).fillMaxHeight()
                     .padding(10.dp)
@@ -331,8 +321,6 @@ private fun AxelAppRoot(app: AxelApplication) {
                     DynamicBackground(source = bgSource, tuning = app.perfTuning, modifier = Modifier.fillMaxSize())
                 }
 
-                // Scrim kontras: gelap di atas & bawah, terang samar di tengah —
-                // teks putih selalu terbaca di atas background apa pun.
                 Box(
                     Modifier.fillMaxSize().background(
                         Brush.verticalGradient(
@@ -352,70 +340,111 @@ private fun AxelAppRoot(app: AxelApplication) {
                         Text(
                             when (tab) {
                                 MainTab.INSTANCE -> "Instance Minecraft Java"
-                                MainTab.PLAY -> "Mainkan — Status Runtime"
-                                MainTab.DASHBOARD -> "Dashboard AOE"
                                 MainTab.MUSIC -> "Music Player"
                                 MainTab.CONTROLS -> "Kontrol Sentuh"
+                                MainTab.ABOUT -> "About"
                                 MainTab.SETTINGS -> "Setting"
                             },
                             style = MaterialTheme.typography.titleLarge,
                             color = MaterialTheme.colorScheme.onSurface,
                             fontWeight = FontWeight.Bold,
+                            modifier = Modifier.weight(1f),
                         )
-
+                        // Tombol Setting di kanan atas (menggantikan tab Setting di sidebar).
+                        Box(
+                            Modifier.size(40.dp).clip(RoundedCornerShape(12.dp))
+                                .background(
+                                    if (tab == MainTab.SETTINGS) MaterialTheme.colorScheme.primaryContainer
+                                    else MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)
+                                )
+                                .border(
+                                    1.5.dp,
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.6f),
+                                    RoundedCornerShape(12.dp),
+                                )
+                                .clickable {
+                                    tab = if (tab == MainTab.SETTINGS) MainTab.INSTANCE else MainTab.SETTINGS
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            RailIcon(MainTab.SETTINGS, active = tab == MainTab.SETTINGS)
+                        }
                     }
                     Spacer(Modifier.height(10.dp))
 
                     Box(Modifier.fillMaxSize()) {
                         when (tab) {
-                            MainTab.INSTANCE -> AxelHome(
-                                vm = vm,
-                                state = state,
-                                mojangClient = app.mojangClient,
-                                modLoaderClient = app.modLoaderClient,
-                                modrinthClient = app.modrinthClient,
-                                minecraftRoot = app.minecraftRoot,
-                                repo = app.instanceRepository,
-                                onPlayInstance = { inst -> vm.select(inst.id); tab = MainTab.PLAY },
-                                onCreated = { inst -> vm.select(inst.id); autoPlayInstanceId = inst.id; tab = MainTab.PLAY },
-                                onOptimizeSelected = {
-                                    val inst = state.instances.firstOrNull { it.id == state.selectedId }
-                                    if (inst != null) scope.launch {
-                                        val gameDir = withContext(Dispatchers.IO) {
-                                            app.instanceRepository.gameDir(inst.id)
-                                        }
-                                        withContext(Dispatchers.Default) {
-                                            app.optimizationEngine.evaluate(inst, gameDir)
-                                        }
-                                    }
-                                },
+                            MainTab.INSTANCE -> {
+                                val launchInst = state.instances.firstOrNull { it.id == launchInstanceId }
+                                if (launchInst != null) {
+                                    GameLaunchPanel(
+                                        instance = launchInst,
+                                        mojangRoot = app.minecraftRoot,
+                                        runtimeManager = app.runtimeManager,
+                                        onGoDownload = { launchInstanceId = null; tab = MainTab.INSTANCE },
+                                        deviceMemory = app.deviceMemory,
+                                        gameDirFor = { id -> app.instanceRepository.gameDir(id) },
+                                        username = playerName,
+                                        controlTheme = overlayTheme,
+                                        controlFeatures = overlayFeatures,
+                                        autoPlay = autoPlayInstanceId == launchInst.id,
+                                        onAutoPlayConsumed = {
+                                            if (autoPlayInstanceId == launchInst.id) autoPlayInstanceId = null
+                                        },
+                                        launchSettings = launchSettings,
+                                        onBack = {
+                                            launchInstanceId = null
+                                            if (autoPlayInstanceId == launchInst.id) autoPlayInstanceId = null
+                                        },
+                                    )
+                                } else {
+                                    AxelHome(
+                                        vm = vm,
+                                        state = state,
+                                        mojangClient = app.mojangClient,
+                                        modLoaderClient = app.modLoaderClient,
+                                        modrinthClient = app.modrinthClient,
+                                        minecraftRoot = app.minecraftRoot,
+                                        repo = app.instanceRepository,
+                                        onPlayInstance = { inst ->
+                                            vm.select(inst.id)
+                                            launchInstanceId = inst.id
+                                            autoPlayInstanceId = inst.id
+                                        },
+                                        onCreated = { inst ->
+                                            vm.select(inst.id)
+                                            vm.refresh()
+                                            launchInstanceId = inst.id
+                                            autoPlayInstanceId = inst.id
+                                        },
+                                    )
+                                }
+                            }
+                            MainTab.MUSIC -> MusicPanel(musicController)
+                            MainTab.CONTROLS -> ControlSettingsPanel(
+                                theme = overlayTheme,
+                                features = overlayFeatures,
+                                onThemeChanged = { saveOverlayTheme(it) },
+                                onFeaturesChanged = { saveOverlayFeatures(it) },
                             )
-                            MainTab.DASHBOARD -> PerformanceDashboard(
-                                plan = plan, perf = perf,
-                                logLines = app.optimizationEngine.recentLog(),
-                                onSelectProfile = { },
+                            MainTab.ABOUT -> AboutPanel(
+                                versionName = versionName,
+                                instanceCount = state.instances.size,
+                                totalPlaytimeSeconds = state.instances.sumOf { it.totalPlaytimeSeconds },
+                                deviceMemoryTotalMb = app.deviceMemory.totalBytes / (1024L * 1024L),
                             )
-                            MainTab.MUSIC -> MusicPanel()
-                            MainTab.PLAY -> GameLaunchPanel(
-                                instance = state.instances.firstOrNull { it.id == state.selectedId },
-                                mojangRoot = app.minecraftRoot,
-                                runtimeManager = app.runtimeManager,
-                                onGoDownload = { tab = MainTab.INSTANCE },
-                                deviceMemory = app.deviceMemory,
-                                gameDirFor = { id -> app.instanceRepository.gameDir(id) },
-                                username = playerName,
-                                controlTheme = rememberControlTheme(context),
-                                controlFeatures = rememberControlFeatures(context),
-                                autoPlay = autoPlayInstanceId == state.selectedId,
-                                onAutoPlayConsumed = { autoPlayInstanceId = null },
-                            )
-                            MainTab.CONTROLS -> ControlSettingsPanel()
                             MainTab.SETTINGS -> SettingsPanel(
                                 playerName = playerName,
                                 hasBackground = bgSource != null,
                                 onPickBackground = { pickBackground.launch(arrayOf("image/*", "video/*")) },
                                 onClearBackground = { app.backgroundSettings.updateSource(null) },
                                 onLogin = { showLoginDialog = true },
+                                launchSettings = launchSettings,
+                                onLaunchSettingsChanged = { saveLaunchSettings(it) },
+                                overlayTheme = overlayTheme,
+                                overlayFeatures = overlayFeatures,
+                                onOverlayThemeChanged = { saveOverlayTheme(it) },
+                                onOverlayFeaturesChanged = { saveOverlayFeatures(it) },
                             )
                         }
                     }
@@ -475,25 +504,21 @@ private fun mcShade(c: Color, f: Float): Color = Color(
 )
 
 /**
- * Model pemain Minecraft asli 3D yang bisa DIPUTAR dengan digeser.
+ * Model pemain Minecraft 3D yang bisa DIPUTAR dengan digeser.
  *
- * Kotak model persis aslinya (satuan piksel): kepala 8x8x8, badan 8x12x4,
- * lengan/kaki 4x12x4, total tinggi 32. Geser horizontal memutar model
- * mengelilingi sumbu Y (yaw); geser vertikal memutar mengelilingi sumbu X
- * (pitch, dibatasi -0.45..0.55 rad). Semua wajah digambar dengan painter
- * algorithm (urut kedalaman kamera) sehingga sisi yang menghadap kamera
- * selalu menutupi sisi belakang — seperti render 3D sungguhan.
- *
- * Tekstur memakai palet & tata letak Steve klasik per wajah: wajah depan
- * lengkap dengan mata/hidung/mulut, sisi untuk lengan/kaki digambar per
- * piksel (baju di atas, kulit/sepatu di bawah) agar perbatasan antar-piksel
- * tetap tajam dan proporsional 1:1 dengan model.
+ * Kotak model asli (satuan piksel): kepala 8x8x8, badan 8x12x4, lengan/kaki
+ * 4x12x4, total tinggi 32. Kamera menghadap wajah depan model (z minimum)
+ * sehingga wajah langsung terlihat. Geser horizontal memutar yaw (ke kanan =
+ * berputar ke kanan, tidak terbalik), geser vertikal memutar pitch terbatas.
+ * Semua wajah diurutkan painter algorithm berdasarkan kedalaman kamera;
+ * detail piksel (wajah, lengan, sepatu, rambut) digambar sedikit di depan
+ * permukaannya agar tidak tertutup wajah kotak (bebas z-fighting).
  */
 @Composable
 private fun PlayerSkin(playerName: String) {
-    // Sudut awal: sedikit serong agar terlihat 3D sejak pertama.
-    var yaw by remember { mutableFloatStateOf(-0.62f) }
-    var pitch by remember { mutableFloatStateOf(0.18f) }
+    // Sudut awal: 3/4 menghadap depan (yaw = pi - 0.52).
+    var yaw by remember { mutableFloatStateOf(3.14159f - 0.52f) }
+    var pitch by remember { mutableFloatStateOf(0.12f) }
 
     val skin = Color(0xFFB47A4F)
     val hair = Color(0xFF3B2214)
@@ -511,25 +536,25 @@ private fun PlayerSkin(playerName: String) {
         mcShade(top, 1.14f), mcShade(front, 0.55f),
     )
 
-    // Model berpusat di x=8, z=2 (tengah kedalaman), y dari 0 (atas kepala)
-    // sampai 32 (telapak kaki).
     val boxes = listOf(
-        box(4f, 0f, -2f, 12f, 8f, 6f, skin, skin, skin, skin, skin),          // kepala 8x8x8 (z -2..6)
-        box(4f, 8f, 0f, 12f, 20f, 4f, shirt, shirt, shirt, shirt, shirt),      // badan 8x12x4
-        box(0f, 8f, 0f, 4f, 20f, 4f, shirt, shirt, shirt, shirt, skin),         // lengan kiri
-        box(12f, 8f, 0f, 16f, 20f, 4f, shirt, shirt, shirt, shirt, skin),       // lengan kanan
-        box(4f, 20f, 0f, 8f, 32f, 4f, pants, pants, pants, pants, pants),       // kaki kiri
-        box(8f, 20f, 0f, 12f, 32f, 4f, pants, pants, pants, pants, pants),      // kaki kanan
+        box(4f, 0f, -2f, 12f, 8f, 6f, skin, skin, skin, skin, skin),
+        box(4f, 8f, 0f, 12f, 20f, 4f, shirt, shirt, shirt, shirt, shirt),
+        box(0f, 8f, 0f, 4f, 20f, 4f, shirt, shirt, shirt, shirt, skin),
+        box(12f, 8f, 0f, 16f, 20f, 4f, shirt, shirt, shirt, shirt, skin),
+        box(4f, 20f, 0f, 8f, 32f, 4f, pants, pants, pants, pants, pants),
+        box(8f, 20f, 0f, 12f, 32f, 4f, pants, pants, pants, pants, pants),
     )
 
     Box(
-        Modifier.size(width = 104.dp, height = 150.dp)
+        Modifier.size(width = 112.dp, height = 168.dp)
             .pointerInput(playerName) {
                 detectDragGestures(
                     onDrag = { change, dragAmount ->
                         change.consume()
-                        yaw -= dragAmount.x * 0.008f
-                        pitch = (pitch + dragAmount.y * 0.004f).coerceIn(-0.45f, 0.55f)
+                        // Invert dari versi lama: geser kanan = putar kanan,
+                        // geser bawah = menunduk ke bawah.
+                        yaw += dragAmount.x * 0.010f
+                        pitch = (pitch - dragAmount.y * 0.006f).coerceIn(-0.45f, 0.55f)
                     },
                 )
             },
@@ -537,18 +562,15 @@ private fun PlayerSkin(playerName: String) {
     ) {
         Canvas(Modifier.fillMaxSize()) {
             val cx = size.width / 2f
-            val cy = size.height / 2f + 4.dp.toPx()
-            // Skala: rentang model setelah rotasi -31..31, diberi ruang aman.
-            val u = minOf(size.width, size.height) / 17.5f
+            val cy = size.height / 2f - 6.dp.toPx()
+            // Skala muat: tinggi model 32 + ruang rotasi pitch, lebar 16 + ruang yaw.
+            val u = minOf(size.width / 18f, size.height / 37f)
             val cosY = kotlin.math.cos(yaw); val sinY = kotlin.math.sin(yaw)
             val cosX = kotlin.math.cos(pitch); val sinX = kotlin.math.sin(pitch)
             fun rot(v: McVec): McVec {
-                // Pusat model: (8, 16, 2)
                 val dx = v.x - 8f; val dy = v.y - 16f; val dz = v.z - 2f
-                // Yaw mengelilingi sumbu Y
                 val x1 = dx * cosY + dz * sinY
                 val z1 = -dx * sinY + dz * cosY
-                // Pitch mengelilingi sumbu X
                 val y2 = dy * cosX - z1 * sinX
                 val z2 = dy * sinX + z1 * cosX
                 return McVec(x1, y2, z2)
@@ -559,65 +581,53 @@ private fun PlayerSkin(playerName: String) {
             }
             val faces = mutableListOf<McFace>()
             fun quadFace(a: McVec, b: McVec, c: McVec, d: McVec, color: Color) {
-                val pa = proj(a); val pb = proj(b); val pc = proj(c); val pd = proj(d)
-                val depth = (rot(a).z + rot(b).z + rot(c).z + rot(d).z) / 4f
-                val path = androidx.compose.ui.graphics.Path().apply {
-                    moveTo(pa.x, pa.y); lineTo(pb.x, pb.y); lineTo(pc.x, pc.y); lineTo(pd.x, pd.y); close()
-                }
-                // Hanya simpan — digambar sekali terurut painter di akhir Canvas.
+                val ra = rot(a); val rb = rot(b); val rc = rot(c); val rd = rot(d)
+                val depth = (ra.z + rb.z + rc.z + rd.z) / 4f
                 faces.add(McFace(a, b, c, d, color, depth))
             }
             fun drawBox(b: McBox) {
-                // Belakang (z maks)
                 quadFace(McVec(b.maxX, b.minY, b.maxZ), McVec(b.minX, b.minY, b.maxZ), McVec(b.minX, b.maxY, b.maxZ), McVec(b.maxX, b.maxY, b.maxZ), b.colorBack)
-                // Depan (z min)
                 quadFace(McVec(b.minX, b.minY, b.minZ), McVec(b.maxX, b.minY, b.minZ), McVec(b.maxX, b.maxY, b.minZ), McVec(b.minX, b.maxY, b.minZ), b.colorFront)
-                // Kiri (x min)
                 quadFace(McVec(b.minX, b.minY, b.maxZ), McVec(b.minX, b.minY, b.minZ), McVec(b.minX, b.maxY, b.minZ), McVec(b.minX, b.maxY, b.maxZ), b.colorLeft)
-                // Kanan (x maks)
                 quadFace(McVec(b.maxX, b.minY, b.minZ), McVec(b.maxX, b.minY, b.maxZ), McVec(b.maxX, b.maxY, b.maxZ), McVec(b.maxX, b.maxY, b.minZ), b.colorRight)
-                // Atas (y min)
                 quadFace(McVec(b.minX, b.minY, b.minZ), McVec(b.maxX, b.minY, b.minZ), McVec(b.maxX, b.minY, b.maxZ), McVec(b.minX, b.minY, b.maxZ), b.colorTop)
-                // Bawah (y maks)
                 quadFace(McVec(b.minX, b.maxY, b.maxZ), McVec(b.maxX, b.maxY, b.maxZ), McVec(b.maxX, b.maxY, b.minZ), McVec(b.minX, b.maxY, b.minZ), b.colorBottom)
             }
 
-            // Piksel wajah depan/sisi dalam koordinat model, digambar sebagai
-            // quad kecil 1x1 piksel agar perbatasan tetap 1:1.
-            fun pxFront(x: Float, y: Float, col: Color, z: Float = 0f) {
+            // Detail piksel digambar sedikit keluar dari permukaan (epsilon 0.06)
+            // agar tidak z-fighting dengan wajah kotaknya.
+            fun pxFront(x: Float, y: Float, col: Color, z: Float = -0.06f) {
                 quadFace(McVec(x, y, z), McVec(x + 1f, y, z), McVec(x + 1f, y + 1f, z), McVec(x, y + 1f, z), col)
             }
             fun pxRight(x: Float, zz: Float, y: Float, col: Color) {
-                // x tetap di sisi kanan kotak; zz adalah kedalaman 0..8 (kepala) / 0..4.
                 quadFace(McVec(x, y, zz), McVec(x, y, zz + 1f), McVec(x, y + 1f, zz + 1f), McVec(x, y + 1f, zz), col)
             }
 
             for (b in boxes) drawBox(b)
 
-            // Wajah depan (z=0): rambut 2 baris, sisi rambut, mata, hidung, mulut.
+            // Wajah depan kepala (z = -2.06): rambut 2 baris, sisi rambut, mata, hidung, mulut.
             val eyeWhite = Color.White; val iris = Color(0xFF3A2F7A); val mouth = Color(0xFF7A4A21)
-            for (x in 4..11) { pxFront(x.toFloat(), 0f, hair, -2f); pxFront(x.toFloat(), 1f, hair, -2f) }
-            pxFront(4f, 2f, hair, -2f); pxFront(11f, 2f, hair, -2f); pxFront(4f, 3f, hair, -2f); pxFront(11f, 3f, hair, -2f)
-            pxFront(5f, 4f, eyeWhite, -2f); pxFront(6f, 4f, iris, -2f); pxFront(9f, 4f, eyeWhite, -2f); pxFront(10f, 4f, iris, -2f)
-            pxFront(7f, 5f, mcShade(skin, 0.88f), -2f); pxFront(8f, 5f, mcShade(skin, 0.88f), -2f)
-            pxFront(7f, 6f, mouth, -2f); pxFront(8f, 6f, mouth, -2f)
+            val faceZ = -2.06f
+            for (x in 4..11) { pxFront(x.toFloat(), 0f, hair, faceZ); pxFront(x.toFloat(), 1f, hair, faceZ) }
+            pxFront(4f, 2f, hair, faceZ); pxFront(11f, 2f, hair, faceZ); pxFront(4f, 3f, hair, faceZ); pxFront(11f, 3f, hair, faceZ)
+            pxFront(5f, 4f, eyeWhite, faceZ); pxFront(6f, 4f, iris, faceZ); pxFront(9f, 4f, eyeWhite, faceZ); pxFront(10f, 4f, iris, faceZ)
+            pxFront(7f, 5f, mcShade(skin, 0.88f), faceZ); pxFront(8f, 5f, mcShade(skin, 0.88f), faceZ)
+            pxFront(7f, 6f, mouth, faceZ); pxFront(8f, 6f, mouth, faceZ)
 
             // Lengan: baju 5px di atas (y 8..13), kulit di bawah (y 13..20) — depan & sisi kanan.
             for (x in 0..3) for (y in 13..19) pxFront(x.toFloat(), y.toFloat(), skin)
             for (x in 12..15) for (y in 13..19) pxFront(x.toFloat(), y.toFloat(), skin)
-            for (y in 13..19) pxRight(16f, 0f, y.toFloat(), mcShade(skin, 0.82f))
+            for (y in 13..19) pxRight(16.06f, 0f, y.toFloat(), mcShade(skin, 0.82f))
             // Kaki: sepatu 2px terbawah (y 30..32) — depan & sisi kanan kaki kanan.
             for (x in 4..7) for (y in 30..31) pxFront(x.toFloat(), y.toFloat(), shoes)
             for (x in 8..11) for (y in 30..31) pxFront(x.toFloat(), y.toFloat(), shoes)
-            for (y in 30..31) pxRight(12f, 0f, y.toFloat(), mcShade(shoes, 0.82f))
-            // Rambut menutupi atas kepala: baris piksel y=0 pada bidang atas
-            // (digambar sebagai quad horizontal y=0, x 4..12, z -2..6).
+            for (y in 30..31) pxRight(12.06f, 0f, y.toFloat(), mcShade(shoes, 0.82f))
+            // Rambut menutupi atas kepala (bidang atas y = -0.06).
             for (zz in -2..5) for (x in 4..11) {
-                quadFace(McVec(x.toFloat(), 0f, zz.toFloat()), McVec(x + 1f, 0f, zz.toFloat()), McVec(x + 1f, 0f, zz + 1f), McVec(x.toFloat(), 0f, zz + 1f), mcShade(hair, 1.14f))
+                quadFace(McVec(x.toFloat(), -0.06f, zz.toFloat()), McVec(x + 1f, -0.06f, zz.toFloat()), McVec(x + 1f, -0.06f, zz + 1f), McVec(x.toFloat(), -0.06f, zz + 1f), mcShade(hair, 1.14f))
             }
 
-            // Urutkan painter: dari paling jauh ke paling dekat kamera
-            // (z hasil rotasi kecil = jauh). Gambar ulang semua wajah terurut.
+            // Urutkan painter: kedalaman kecil = jauh, besar = dekat kamera (+z).
             val ordered = faces.sortedBy { it.depth }
             for (f in ordered) {
                 val pa = proj(f.a); val pb = proj(f.b); val pc = proj(f.c); val pd = proj(f.d)
@@ -663,7 +673,6 @@ private fun AxelHome(
     repo: com.axel.launcher.feature.instance.InstanceRepository,
     onPlayInstance: (com.axel.launcher.feature.instance.Instance) -> Unit,
     onCreated: (com.axel.launcher.feature.instance.Instance) -> Unit = {},
-    onOptimizeSelected: () -> Unit = {},
 ) {
     var showCreate by remember { mutableStateOf(false) }
     val context = LocalContext.current
@@ -681,7 +690,6 @@ private fun AxelHome(
                         repo.importInstance(tmp)
                     }
                 }.onSuccess { vm.refresh() }.onFailure { e ->
-                    // Kegagalan import ditandai pada instance terpilih bila ada (jujur di kartu).
                     val sel = state.selectedId
                     if (!sel.isNullOrBlank()) {
                         vm.markStatus(sel, com.axel.launcher.feature.instance.InstanceStatus.PERLU_PERBAIKAN, "Import gagal: " + e.message)
@@ -704,15 +712,11 @@ private fun AxelHome(
                 OutlinedButton(onClick = { importLauncher.launch(arrayOf("application/zip", "application/octet-stream")) }) {
                     Text("Import .zip")
                 }
-                Spacer(Modifier.width(6.dp))
-                Button(onClick = onOptimizeSelected) { Text("Optimalkan (AOE)") }
             }
             Spacer(Modifier.height(8.dp))
             state.ramWarning?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall); Spacer(Modifier.height(6.dp)) }
             state.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall); Spacer(Modifier.height(6.dp)) }
 
-            // Wizard kini popup tengah layar (Dialog di dalam CreateInstanceWizard);
-            // daftar instance tetap tampil di belakangnya.
             if (showCreate) {
                 CreateInstanceWizard(
                     mojang = mojangClient, loaderClient = modLoaderClient,
@@ -746,116 +750,201 @@ private fun AxelHome(
     }
 }
 
-
-/** Tema kontrol tersimpan (dipakai GameScreen) — baca prefs yang sama dengan panel Kontrol. */
+/** Panel Kontrol (tab Kontrol): kustomisasi tema, posisi, ukuran, dan tombol overlay. */
 @Composable
-private fun rememberControlTheme(context: Context): OverlayTheme {
-    val prefs = remember(context) { context.getSharedPreferences("axel_touch", Context.MODE_PRIVATE) }
-    val themeId = prefs.getString("themeId", "minimal") ?: "minimal"
-    val base = remember(themeId) { OverlayTheme.byId(themeId) }
-    val savedSize = prefs.getFloat("jumpSize", -1f)
-    return remember(base, savedSize) {
-        if (savedSize > 0) base.copy(
-            layouts = base.layouts.map {
-                if (it.feature == OverlayFeature.JUMP) it.copy(sizeDp = savedSize) else it
-            }
-        ) else base
-    }
-}
-
-/** Fitur overlay tersimpan (default: semua kecuali gesture kamera). */
-@Composable
-private fun rememberControlFeatures(context: Context): Set<OverlayFeature> {
-    val prefs = remember(context) { context.getSharedPreferences("axel_touch", Context.MODE_PRIVATE) }
-    val saved = prefs.getStringSet("features", null)
-    return remember(saved) {
-        if (saved == null) OverlayFeature.entries.filter { it != OverlayFeature.CAMERA_GESTURE }.toSet()
-        else OverlayFeature.entries.filter { it.name in saved }.toSet()
-    }
-}
-
-/**
- * Panel Kontrol: tema + ukuran + transparansi + fitur overlay (disimpan lokal),
- * dengan pratinjau TouchOverlay interaktif yang sama dengan overlay game.
- */
-@Composable
-private fun ControlSettingsPanel() {
-    val context = LocalContext.current
-    val prefs = remember { context.getSharedPreferences("axel_touch", Context.MODE_PRIVATE) }
-    var themeId by remember { mutableStateOf(prefs.getString("themeId", "minimal") ?: "minimal") }
-    val baseTheme = remember(themeId) { OverlayTheme.byId(themeId) }
-    // Terapkan ukuran tersimpan bila ada.
-    var theme by remember(themeId) {
-        val savedSize = prefs.getFloat("jumpSize", -1f)
-        mutableStateOf(
-            if (savedSize > 0) baseTheme.copy(
-                layouts = baseTheme.layouts.map {
-                    if (it.feature == OverlayFeature.JUMP) it.copy(sizeDp = savedSize) else it
-                }
-            ) else baseTheme
-        )
-    }
-    var visibleFeatures by remember {
-        mutableStateOf(
-            OverlayFeature.entries.filter { it != OverlayFeature.CAMERA_GESTURE }.toSet()
-        )
-    }
-
-    ControlPanel(
-        theme = theme,
-        visibleFeatures = visibleFeatures,
-        onThemeChanged = { updated ->
-            theme = updated
-            themeId = updated.id
-            prefs.edit()
-                .putString("themeId", updated.id)
-                .putFloat(
-                    "jumpSize",
-                    updated.layouts.firstOrNull { it.feature == OverlayFeature.JUMP }?.sizeDp ?: 76f,
+private fun ControlSettingsPanel(
+    theme: OverlayTheme,
+    features: Set<OverlayFeature>,
+    onThemeChanged: (OverlayTheme) -> Unit,
+    onFeaturesChanged: (Set<OverlayFeature>) -> Unit,
+) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(20.dp),
+            border = BorderStroke(2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f)),
+        ) {
+            Column(Modifier.padding(16.dp)) {
+                ControlPanel(
+                    theme = theme,
+                    visibleFeatures = features,
+                    onThemeChanged = onThemeChanged,
+                    onFeaturesChanged = onFeaturesChanged,
                 )
-                .apply()
-        },
-        onFeaturesChanged = { feats ->
-            visibleFeatures = feats
-            prefs.edit().putStringSet("features", feats.map { it.name }.toSet()).apply()
-        },
-    )
-}
-
-@Composable
-private fun MusicPanel() {
-    val context = LocalContext.current
-    val controller = remember {
-        MusicPlayerController(context.applicationContext, StubMusicStreamResolver())
-    }
-    DisposableEffect(controller) { onDispose { controller.release() } }
-    val musicState by controller.state.collectAsStateWithLifecycle()
-
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f)),
-    ) {
-        Column(Modifier.padding(16.dp)) {
-            Text("🎵 Music Player", style = MaterialTheme.typography.titleMedium)
-            Spacer(Modifier.height(6.dp))
-            Text(
-                musicState.title ?: "Belum ada lagu diputar. Audio-only, tanpa memuat video.",
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            musicState.error?.let {
-                Spacer(Modifier.height(6.dp))
-                Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-            }
-            Spacer(Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { controller.play("lagu contoh") }) { Text("▶ Putar") }
-                OutlinedButton(onClick = { controller.toggle() }) { Text("⏯ Pause/Play") }
-                OutlinedButton(onClick = { controller.pause() }) { Text("⏸ Pause") }
             }
         }
     }
 }
 
+private fun queryTrackTitle(context: Context, uri: Uri): String {
+    val name = runCatching {
+        context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+            if (c.moveToFirst()) c.getString(0) else null
+        }
+    }.getOrNull()
+    return name?.takeIf { it.isNotBlank() }
+        ?: uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
+        ?: uri.toString()
+}
+
+private fun formatMs(ms: Long): String {
+    val totalSec = (ms / 1000).coerceAtLeast(0)
+    val m = totalSec / 60
+    val s = totalSec % 60
+    return m.toString().padStart(2, '0') + ":" + s.toString().padStart(2, '0')
+}
+
+/** Music player nyata: tambah lagu audio dari perangkat (SAF), playlist tersimpan, kontrol penuh. */
+@Composable
+private fun MusicPanel(controller: MusicPlayerController) {
+    val context = LocalContext.current
+    val state by controller.state.collectAsStateWithLifecycle()
+    val picker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris: List<Uri> ->
+        if (uris.isNotEmpty()) {
+            uris.forEach { uri ->
+                runCatching {
+                    context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+            }
+            val tracks = uris.map { uri -> MusicTrack(uri.toString(), queryTrackTitle(context, uri)) }
+            controller.addTracks(tracks)
+        }
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f)),
+        ) {
+            Column(Modifier.padding(12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("🎵 Music Player", style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    Button(onClick = { picker.launch(arrayOf("audio/*")) }) { Text("＋ Tambah Lagu") }
+                    Spacer(Modifier.width(6.dp))
+                    OutlinedButton(
+                        onClick = { controller.clearPlaylist() },
+                        enabled = state.tracks.isNotEmpty(),
+                    ) { Text("Hapus Semua") }
+                }
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "Pilih file audio dari perangkat (mp3/ogg/wav/m4a). Playlist & volume tersimpan otomatis; " +
+                        "musik berhenti hanya saat aplikasi ditutup.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                state.error?.let {
+                    Spacer(Modifier.height(4.dp))
+                    Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f)),
+        ) {
+            Column(Modifier.padding(12.dp)) {
+                Text(state.title ?: "Belum ada lagu diputar", style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
+                val durSec = (state.durationMs / 1000f).coerceAtLeast(0f)
+                val maxDur = if (durSec > 0f) durSec else 1f
+                Slider(
+                    value = (state.positionMs / 1000f).coerceIn(0f, maxDur),
+                    onValueChange = { v -> controller.seekTo((v * 1000f).toLong()) },
+                    valueRange = 0f..maxDur,
+                    enabled = state.durationMs > 0,
+                )
+                Row(Modifier.fillMaxWidth()) {
+                    Text(formatMs(state.positionMs), style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.weight(1f))
+                    Text(formatMs(state.durationMs), style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Spacer(Modifier.height(4.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedButton(
+                        onClick = { controller.prev() },
+                        enabled = state.tracks.isNotEmpty(),
+                    ) { Text("⏮") }
+                    Spacer(Modifier.width(6.dp))
+                    Button(
+                        onClick = { controller.toggle() },
+                        enabled = state.tracks.isNotEmpty(),
+                    ) { Text(if (state.isPlaying) "⏸ Pause" else "▶ Putar") }
+                    Spacer(Modifier.width(6.dp))
+                    OutlinedButton(
+                        onClick = { controller.next() },
+                        enabled = state.tracks.isNotEmpty(),
+                    ) { Text("⏭") }
+                    Spacer(Modifier.width(10.dp))
+                    Text("Vol", style = MaterialTheme.typography.labelSmall)
+                    Slider(
+                        value = state.volume,
+                        onValueChange = { controller.setVolume(it) },
+                        valueRange = 0f..1f,
+                        modifier = Modifier.weight(1f).padding(horizontal = 6.dp),
+                    )
+                    Text("${(state.volume * 100).toInt()}%", style = MaterialTheme.typography.labelSmall)
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Card(
+            modifier = Modifier.fillMaxWidth().weight(1f),
+            shape = RoundedCornerShape(18.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f)),
+        ) {
+            Column(Modifier.fillMaxSize().padding(12.dp)) {
+                Text("Playlist (${state.tracks.size})", style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                Spacer(Modifier.height(6.dp))
+                if (state.tracks.isEmpty()) {
+                    Text(
+                        "Belum ada lagu. Ketuk “＋ Tambah Lagu” lalu pilih file audio dari perangkat.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        itemsIndexed(state.tracks, key = { idx, tr -> idx.toString() + ":" + tr.uri }) { idx, track ->
+                            val active = idx == state.currentIndex
+                            Row(
+                                Modifier.fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(
+                                        if (active) MaterialTheme.colorScheme.primaryContainer
+                                        else Color.Transparent
+                                    )
+                                    .clickable { controller.playIndex(idx) }
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    (if (active) "▶ " else "") + (idx + 1) + ". " + track.title,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (active) MaterialTheme.colorScheme.onPrimaryContainer
+                                    else MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                TextButton(onClick = { controller.removeTrack(idx) }) { Text("Hapus") }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Panel Setting (dibuka dari tombol kanan atas). */
 @Composable
 private fun SettingsPanel(
     playerName: String,
@@ -863,31 +952,142 @@ private fun SettingsPanel(
     onPickBackground: () -> Unit,
     onClearBackground: () -> Unit,
     onLogin: () -> Unit,
+    launchSettings: LaunchSettings,
+    onLaunchSettingsChanged: (LaunchSettings) -> Unit,
+    overlayTheme: OverlayTheme,
+    overlayFeatures: Set<OverlayFeature>,
+    onOverlayThemeChanged: (OverlayTheme) -> Unit,
+    onOverlayFeaturesChanged: (Set<OverlayFeature>) -> Unit,
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f)),
-    ) {
-        Column(Modifier.padding(16.dp)) {
-            Text("⚙ Setting", style = MaterialTheme.typography.titleMedium)
-            Spacer(Modifier.height(10.dp))
-            Text("Player: $playerName (offline)", style = MaterialTheme.typography.bodyMedium)
-            Spacer(Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = onLogin) { Text("👤 Login / Ganti Nama") }
-                OutlinedButton(onClick = onPickBackground) { Text("🖼 Ganti Background") }
-                if (hasBackground) {
-                    OutlinedButton(onClick = onClearBackground) { Text("Hapus Background") }
+    val sectionShape = RoundedCornerShape(18.dp)
+    fun cardColors() = CardDefaults.cardColors(
+        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f)
+    )
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        // ── Akun & tampilan ──
+        Card(Modifier.fillMaxWidth(), shape = sectionShape, colors = cardColors()) {
+            Column(Modifier.padding(14.dp)) {
+                Text("⚙ Setting", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(6.dp))
+                Text("Player: $playerName (offline)", style = MaterialTheme.typography.bodyMedium)
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = onLogin) { Text("👤 Login / Ganti Nama") }
+                    OutlinedButton(onClick = onPickBackground) { Text("🖼 Ganti Background") }
+                    if (hasBackground) OutlinedButton(onClick = onClearBackground) { Text("Hapus Background") }
                 }
             }
-            Spacer(Modifier.height(10.dp))
-            Text(
-                "Background gambar/video mengikuti warna tema UI. Posisi landscape dikunci untuk semua layar launcher.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
+        Spacer(Modifier.height(10.dp))
+
+        // ── Resolusi game ──
+        var wDraft by remember(launchSettings.windowWidth) { mutableStateOf(launchSettings.windowWidth.toString()) }
+        var hDraft by remember(launchSettings.windowHeight) { mutableStateOf(launchSettings.windowHeight.toString()) }
+        Card(Modifier.fillMaxWidth(), shape = sectionShape, colors = cardColors()) {
+            Column(Modifier.padding(14.dp)) {
+                Text("Resolusi Game", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    "Ukuran jendela render game. Aktif: ${launchSettings.windowWidth}×${launchSettings.windowHeight} px",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(6.dp))
+                GameSettings.resolutionPresets.chunked(3).forEach { rowPresets ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        rowPresets.forEach { (w, h) ->
+                            FilterChip(
+                                selected = launchSettings.windowWidth == w && launchSettings.windowHeight == h,
+                                onClick = { onLaunchSettingsChanged(launchSettings.copy(windowWidth = w, windowHeight = h)) },
+                                label = { Text("${w}×${h}") },
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(4.dp))
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = wDraft, onValueChange = { wDraft = it.filter(Char::isDigit).take(4) },
+                        label = { Text("Lebar") }, singleLine = true, modifier = Modifier.weight(1f),
+                    )
+                    OutlinedTextField(
+                        value = hDraft, onValueChange = { hDraft = it.filter(Char::isDigit).take(4) },
+                        label = { Text("Tinggi") }, singleLine = true, modifier = Modifier.weight(1f),
+                    )
+                    Button(onClick = {
+                        val w = wDraft.toIntOrNull()?.coerceIn(320, 3840)
+                        val h = hDraft.toIntOrNull()?.coerceIn(240, 2160)
+                        if (w != null && h != null) {
+                            onLaunchSettingsChanged(launchSettings.copy(windowWidth = w, windowHeight = h))
+                        }
+                    }) { Text("Terapkan") }
+                }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+
+        // ── Batas FPS ──
+        Card(Modifier.fillMaxWidth(), shape = sectionShape, colors = cardColors()) {
+            Column(Modifier.padding(14.dp)) {
+                Text("Batas FPS", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    "Ditulis ke maxFps di options.txt instance saat game dimulai (260 = tak terbatas). " +
+                        "Aktif: ${GameSettings.fpsLabel(launchSettings.fpsLimit)}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(6.dp))
+                GameSettings.fpsOptions.chunked(4).forEach { rowFps ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        rowFps.forEach { fps ->
+                            FilterChip(
+                                selected = launchSettings.fpsLimit == fps,
+                                onClick = { onLaunchSettingsChanged(launchSettings.copy(fpsLimit = fps)) },
+                                label = { Text(GameSettings.fpsLabel(fps)) },
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(4.dp))
+                }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+
+        // ── Renderer ──
+        Card(Modifier.fillMaxWidth(), shape = sectionShape, colors = cardColors()) {
+            Column(Modifier.padding(14.dp)) {
+                Text("Renderer Grafis", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(6.dp))
+                GameSettings.renderers.forEach { r ->
+                    FilterChip(
+                        selected = launchSettings.renderer == r.id,
+                        onClick = { onLaunchSettingsChanged(launchSettings.copy(renderer = r.id)) },
+                        label = { Text(r.label) },
+                    )
+                    Text(
+                        r.description,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (r.experimental) MaterialTheme.colorScheme.error
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 4.dp, bottom = 6.dp),
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+
+        // ── Kustomisasi kontrol sentuh ──
+        Card(Modifier.fillMaxWidth(), shape = sectionShape, colors = cardColors()) {
+            Column(Modifier.padding(14.dp)) {
+                ControlPanel(
+                    theme = overlayTheme,
+                    visibleFeatures = overlayFeatures,
+                    onThemeChanged = onOverlayThemeChanged,
+                    onFeaturesChanged = onOverlayFeaturesChanged,
+                )
+            }
+        }
+        Spacer(Modifier.height(10.dp))
     }
 }
-
-

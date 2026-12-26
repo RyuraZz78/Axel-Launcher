@@ -79,7 +79,7 @@ object MemoryGuard {
     }
 }
 
-/** Preset RAM instance (Bagian 2 dari spesifikasi AOE). */
+/** Preset RAM instance (dipakai pemilih RAM di wizard & LaunchProfile). */
 enum class RamPreset(val label: String, val fractionOfSafeCap: Double) {
     ULTRA_LOW("Ultra Low RAM", 0.30),
     LOW("Low RAM", 0.45),

@@ -12,12 +12,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
 /**
- * Panel kontrol sentuh: pilih tema (Nebula/Kosmik/Minimal), atur ukuran &
- * transparansi tombol overlay, nyalakan/matikan fitur. Perubahan langsung
- * diteruskan lewat [onThemeChanged] — pemanggil menyimpannya (persist) bila perlu.
- * Pratinjau di panel ini memakai TouchOverlay yang sama persis dengan overlay game.
+ * Panel kustomisasi kontrol sentuh:
+ * - pilih tema (Nebula/Kosmik/Minimal), ukuran & transparansi tombol,
+ * - geser tombol langsung di pratinjau (posisi disimpan ke tema),
+ * - tambah/hapus tombol overlay (termasuk tombol tambahan CHAT/DROP/F5/ESC).
+ * Pratinjau memakai TouchOverlay yang sama persis dengan overlay game.
+ * Semua perubahan diteruskan lewat onThemeChanged/onFeaturesChanged; pemanggil
+ * yang menyimpan ke prefs (lihat ControlPrefs).
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ControlPanel(
     theme: OverlayTheme,
@@ -26,118 +28,151 @@ fun ControlPanel(
     onFeaturesChanged: (Set<OverlayFeature>) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var sizeDp by remember(theme.id) { mutableStateOf(theme.layouts.firstOrNull { it.feature == OverlayFeature.JUMP }?.sizeDp ?: 76f) }
-    var opacity by remember(theme.id) { mutableStateOf(theme.layouts.firstOrNull { it.feature == OverlayFeature.JUMP }?.opacity ?: 1f) }
+    val jumpSize = theme.layouts.firstOrNull { it.feature == OverlayFeature.JUMP }?.sizeDp ?: 76f
+    val opacity = theme.layouts.firstOrNull { it.feature == OverlayFeature.JUMP }?.opacity ?: 1f
 
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f)
-        ),
-        border = BorderStroke(2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)),
-    ) {
-        Column(Modifier.padding(16.dp)) {
-            Text("🎮 Kontrol Sentuh (Bedrock-style)", style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(4.dp))
-            Text(
-                "Pratinjau langsung berubah saat tema/ukuran/transparansi digeser. " +
-                    "Overlay ini muncul di layar game nanti (tahap runtime).",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(10.dp))
+    Column(modifier.fillMaxWidth()) {
+        Text("Kustomisasi Kontrol Sentuh", style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+        Spacer(Modifier.height(4.dp))
+        Text(
+            "Geser tombol di pratinjau untuk memindahkannya. Tambah/hapus tombol lewat chip di bawah. " +
+                "Posisi & ukuran tersimpan otomatis dan dipakai saat bermain.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(10.dp))
 
-            // Pilihan tema
-            Text("Tema", style = MaterialTheme.typography.labelLarge)
-            Spacer(Modifier.height(6.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OverlayTheme.all.forEach { t ->
+        Text("Tema", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface)
+        Spacer(Modifier.height(6.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OverlayTheme.all.forEach { t ->
+                FilterChip(
+                    selected = theme.id == t.id,
+                    onClick = {
+                        onThemeChanged(
+                            theme.copy(
+                                id = t.id, displayName = t.displayName,
+                                containerColorArgb = t.containerColorArgb, accentColorArgb = t.accentColorArgb,
+                                iconTintArgb = t.iconTintArgb, cornerRadiusDp = t.cornerRadiusDp,
+                                showBackdropBlur = t.showBackdropBlur,
+                            )
+                        )
+                    },
+                    label = { Text(t.displayName) },
+                )
+            }
+        }
+
+        Spacer(Modifier.height(8.dp))
+        Text("Ukuran tombol JUMP: ${jumpSize.toInt()}dp", style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurface)
+        Slider(
+            value = jumpSize,
+            onValueChange = { v ->
+                onThemeChanged(theme.copy(layouts = theme.layouts.map {
+                    if (it.feature == OverlayFeature.JUMP) it.copy(sizeDp = v) else it
+                }))
+            },
+            valueRange = 48f..110f,
+        )
+        Text("Transparansi: ${(opacity * 100).toInt()}%", style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurface)
+        Slider(
+            value = opacity,
+            onValueChange = { v ->
+                onThemeChanged(theme.copy(layouts = theme.layouts.map { it.copy(opacity = v) }))
+            },
+            valueRange = 0.35f..1f,
+        )
+
+        Spacer(Modifier.height(4.dp))
+        Text("Tambah / hapus tombol", style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurface)
+        Spacer(Modifier.height(6.dp))
+        val mainFeatures = OverlayFeature.entries.filterNot { it in OverlayFeature.extraButtons }
+        mainFeatures.chunked(5).forEach { rowFeatures ->
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                rowFeatures.forEach { f ->
+                    val on = f in visibleFeatures
                     FilterChip(
-                        selected = theme.id == t.id,
-                        onClick = { onThemeChanged(theme.copy(id = t.id, displayName = t.displayName,
-                            containerColorArgb = t.containerColorArgb, accentColorArgb = t.accentColorArgb,
-                            iconTintArgb = t.iconTintArgb, cornerRadiusDp = t.cornerRadiusDp,
-                            showBackdropBlur = t.showBackdropBlur)) },
-                        label = { Text(t.displayName) },
+                        selected = on,
+                        onClick = { onFeaturesChanged(if (on) visibleFeatures - f else visibleFeatures + f) },
+                        label = { Text(featureLabel(f)) },
                     )
                 }
             }
-
-            Spacer(Modifier.height(12.dp))
-            Text("Ukuran tombol: ${sizeDp.toInt()}dp", style = MaterialTheme.typography.labelLarge)
-            Slider(
-                value = sizeDp,
-                onValueChange = { v ->
-                    sizeDp = v
-                    onThemeChanged(theme.copy(layouts = theme.layouts.map {
-                        if (it.feature == OverlayFeature.JUMP) it.copy(sizeDp = v) else it
-                    }))
-                },
-                valueRange = 48f..110f,
-            )
-            Text("Transparansi: ${(opacity * 100).toInt()}%", style = MaterialTheme.typography.labelLarge)
-            Slider(
-                value = opacity,
-                onValueChange = { v ->
-                    opacity = v
-                    onThemeChanged(theme.copy(layouts = theme.layouts.map { it.copy(opacity = v) }))
-                },
-                valueRange = 0.35f..1f,
-            )
-
-            Spacer(Modifier.height(6.dp))
-            Text("Fitur yang ditampilkan", style = MaterialTheme.typography.labelLarge)
-            Spacer(Modifier.height(6.dp))
-            // Dua baris chip agar muat di landscape sempit
-            val features = OverlayFeature.entries.toList()
-            features.chunked(5).forEach { rowFeatures ->
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    rowFeatures.forEach { f ->
-                        val on = f in visibleFeatures
-                        FilterChip(
-                            selected = on,
-                            onClick = {
-                                onFeaturesChanged(
-                                    if (on) visibleFeatures - f else visibleFeatures + f
-                                )
-                            },
-                            label = { Text(f.name.lowercase().replaceFirstChar { it.uppercase() }) },
-                        )
-                    }
-                }
-                Spacer(Modifier.height(6.dp))
-            }
-
-            Spacer(Modifier.height(8.dp))
-            Text("Pratinjau (ketuk tombol untuk uji tekan)", style = MaterialTheme.typography.labelLarge)
-            Spacer(Modifier.height(6.dp))
-            var lastPressed by remember { mutableStateOf("") }
-            Box(
-                Modifier.fillMaxWidth().height(190.dp)
-                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.97f), RoundedCornerShape(16.dp)),
-            ) {
-                // Tambahkan latar 'game' sederhana di belakang pratinjau
-                Text(
-                    "🌍 Dunia Minecraft (pratinjau)",
-                    Modifier.align(Alignment.TopCenter).padding(top = 6.dp),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+            Spacer(Modifier.height(4.dp))
+        }
+        Text("Tombol tambahan", style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(4.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            OverlayFeature.extraButtons.forEach { f ->
+                val on = f in visibleFeatures
+                FilterChip(
+                    selected = on,
+                    onClick = { onFeaturesChanged(if (on) visibleFeatures - f else visibleFeatures + f) },
+                    label = { Text("+ " + featureLabel(f)) },
                 )
-                TouchOverlay(
-                    theme = theme,
-                    visibleFeatures = visibleFeatures,
-                    onButton = { feature, pressed ->
-                        lastPressed = "${feature.name} ${if (pressed) "ditekan" else "dilepas"}"
-                    },
-                )
-            }
-            if (lastPressed.isNotBlank()) {
-                Spacer(Modifier.height(6.dp))
-                Text(lastPressed, style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.primary)
             }
         }
+
+        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Pratinjau — geser tombol untuk memindahkan", style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
+            OutlinedButton(onClick = {
+                onThemeChanged(theme.copy(layouts = OverlayTheme.defaultLayout()))
+            }) { Text("Reset posisi") }
+        }
+        Spacer(Modifier.height(6.dp))
+        var lastPressed by remember { mutableStateOf("") }
+        Box(
+            Modifier.fillMaxWidth().height(210.dp)
+                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.97f), RoundedCornerShape(16.dp)),
+        ) {
+            Text(
+                "Pratinjau area game",
+                Modifier.align(Alignment.TopCenter).padding(top = 10.dp),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            TouchOverlay(
+                theme = theme,
+                visibleFeatures = visibleFeatures,
+                onButton = { feature, pressed ->
+                    lastPressed = "${feature.name} ${if (pressed) "ditekan" else "dilepas"}"
+                },
+                onMove = { feature, dx, dy ->
+                    val cur = theme.layouts.firstOrNull { it.feature == feature }
+                        ?: ControlButtonLayout(feature)
+                    val nx = (cur.offsetXFraction + dx).coerceIn(-1f, 1f)
+                    val ny = (cur.offsetYFraction + dy).coerceIn(-1f, 1f)
+                    onThemeChanged(theme.withLayout(cur.copy(offsetXFraction = nx, offsetYFraction = ny)))
+                },
+            )
+        }
+        if (lastPressed.isNotBlank()) {
+            Spacer(Modifier.height(6.dp))
+            Text(lastPressed, style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.primary)
+        }
     }
+}
+
+private fun featureLabel(f: OverlayFeature): String = when (f) {
+    OverlayFeature.JOYSTICK -> "Joystick"
+    OverlayFeature.DPAD -> "D-Pad"
+    OverlayFeature.JUMP -> "Jump"
+    OverlayFeature.SNEAK -> "Sneak"
+    OverlayFeature.SPRINT -> "Sprint"
+    OverlayFeature.FLY -> "Fly"
+    OverlayFeature.HOTBAR -> "Hotbar"
+    OverlayFeature.CAMERA_GESTURE -> "Gesture Kamera"
+    OverlayFeature.INVENTORY -> "Inventory"
+    OverlayFeature.CHAT -> "Chat (T)"
+    OverlayFeature.DROP -> "Drop (Q)"
+    OverlayFeature.PERSPECTIVE -> "Perspektif (F5)"
+    OverlayFeature.PAUSE -> "Pause (Esc)"
 }

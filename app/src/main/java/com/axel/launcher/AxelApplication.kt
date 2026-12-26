@@ -6,7 +6,6 @@ import coil.ImageLoader
 import coil.memory.MemoryCache
 import coil.disk.DiskCache
 import com.axel.launcher.core.memory.MemoryGuard
-import com.axel.launcher.core.optimal.OptimizationEngine
 import com.axel.launcher.core.perf.PerfTuning
 import com.axel.launcher.feature.background.BackgroundSettings
 import com.axel.launcher.feature.instance.InstanceRepository
@@ -52,10 +51,6 @@ class AxelApplication : Application() {
     lateinit var deviceMemory: MemoryGuard.DeviceMemory
         private set
 
-    /** Axel Optimization Engine — satu instance seumur aplikasi, dilepas saat proses mati. */
-    lateinit var optimizationEngine: OptimizationEngine
-        private set
-
     /** Pilihan background gambar/video pengguna (URI persisten). */
     lateinit var backgroundSettings: BackgroundSettings
         private set
@@ -94,12 +89,7 @@ class AxelApplication : Application() {
 
         backgroundSettings = BackgroundSettings(applicationContext)
 
-        optimizationEngine = OptimizationEngine(applicationContext, modrinthClient)
-        optimizationEngine.thermalManager.start()
-        optimizationEngine.performanceMonitor.start(
-            intervalMs = if (perfTuning.profile == com.axel.launcher.core.perf.PerfProfile.POTATO) 8_000 else 3_000,
-        )
-
+        // Sistem AOE (OptimizationEngine, DeviceDetector, ThermalManager, dll.) sudah dihapus.
         // onTrimMemory di-handle MainActivity: bersihkan cache Coil saat menipis.
     }
 
@@ -109,8 +99,6 @@ class AxelApplication : Application() {
     }
 
     override fun onTerminate() {
-        // Urutan rilis bersih: engine (thermal+monitor) sebelum proses benar-benar mati.
-        runCatching { optimizationEngine.close() }
         super.onTerminate()
     }
 }

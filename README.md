@@ -194,3 +194,13 @@ Ini bagian terpenting — jangan lewati sebelum menulis kode launch.
 - Unduhan versi Mojang (piston-meta v2) pindah ke wizard pembuatan instance (InstanceWizard): pilih versi (cari + filter release/snapshot/old_beta/old_alpha) -> loader kompatibel dari metadata resmi (Fabric/Quilt/Forge/NeoForge via ModLoaderClient) -> nama/RAM/resolusi -> unduh client+assets+libraries terverifikasi SHA-1 dengan resume HTTP Range.
 - Tiap instance terisolasi: game/{mods,config,resourcepacks,shaderpacks,saves,screenshots}, loader-profile.json; kelola lewat MANAGE (RAM/Java/resolusi/argumen JVM, Duplicate/Export/Backup/Repair, hapus dengan backup dulu). Launch memakai profil loader + jar mods per-instance.
 - Belum dikompilasi/diuji di perangkat pada sesi ini — verifikasi lewat CI GitHub Actions.
+
+## 0.9.24 — Tanpa AOE, UI baru, pemutar musik lokal & Setting
+- **Sistem AOE dihapus total**: `core/optimal/*`, `feature/dashboard/*`, `OptimizationEngine` di `AxelApplication`, tombol "Optimalkan (AOE)", thermal/performance monitor, dan log `aoe-optimization.log` sudah tidak ada. `LaunchProfile` kini hanya memvalidasi heap lewat `MemoryGuard` + argumen JVM dasar.
+- **Sidebar baru**: Instance, Music, Kontrol, About di paling bawah. Tab Mainkan & Dashboard hilang; Setting pindah ke ikon gear kanan atas. Kata-kata/kutipan dihapus.
+- **Panel Mainkan** dibuka dari tombol PLAY instance atau setelah wizard selesai; game baru terbuka setelah status playable (runtime bawaan JRE17/JRE21 + bridge Pojav dipasang otomatis).
+- **Setting** berisi Akun/Background, Resolusi Game (preset + lebar/tinggi kustom), Batas FPS (ditulis ke `maxFps` options.txt saat game dimulai), Renderer Grafis (OpenGL ES 3, OpenGL ES 2, Vulkan/Zink eksperimental), dan Kustomisasi Kontrol Sentuh.
+- **Kontrol sentuh**: geser tombol di pratinjau untuk memindahkan posisi, tambah/hapus tombol (termasuk CHAT/DROP/F5/ESC), tema/ukuran/transparansi; semua tersimpan di prefs `axel_touch` (ControlPrefs).
+- **Music player nyata** (Media3 ExoPlayer): pilih file audio lokal dari perangkat (SAF), playlist + volume tersimpan di prefs `axel_music`, kontrol play/pause/next/prev/seek/volume; musik tetap jalan saat pindah tab.
+- **PlayerSkin**: diperbaiki agar menghadap depan dan muat dalam kartu; arah geser diputar (kanan = putar kanan, bawah = menunduk).
+- Catatan jujur: perubahan ini hanya lolos cek statis (keseimbangan kurung/string, grep simbol); kompilasi lewat GitHub Actions dan pengujian di HP tetap diperlukan.

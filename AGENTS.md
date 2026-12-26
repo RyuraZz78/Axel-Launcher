@@ -11,12 +11,15 @@ versi, atau keputusan teknis penting.**
   Kotlin + Jetpack Compose. Gaya PojavLauncher, tanpa root, semua perubahan bisa
   dibalik (tidak mengubah file sistem).
 - **Target pengguna**: HP Android 10+ (minSdk 26, targetSdk 28, compileSdk 35).
-- **Versi saat ini**: `0.9.23` (versionCode 34) — lihat `app/build.gradle.kts`.
-- **Fitur utama**: Instance Manager, unduh Minecraft resmi dari Mojang (client,
-  assets, libraries, natives), Modrinth (cari + unduh mod), background dinamis +
-  palet warna, pemutar musik (Media3), overlay kontrol sentuh ala Bedrock,
-  mesin optimasi AOE (RAM/CPU/GPU/JVM perangkat), dan peluncuran game memakai
-  **metode PojavLauncher asli** (JRE17 OpenJDK-Android + bridge dari APK Pojav).
+- **Versi saat ini**: `0.9.24` (versionCode 35) — lihat `app/build.gradle.kts`.
+- **Fitur utama**: Instance Manager (wizard popup), unduh Minecraft resmi dari
+  Mojang (client, assets, libraries, natives), Modrinth (mod & modpack), loader
+  resmi Fabric/Quilt/Forge/NeoForge, background dinamis + palet warna, pemutar
+  musik lokal (Media3 ExoPlayer dengan playlist tersimpan), overlay kontrol
+  sentuh ala Bedrock yang bisa dikustomisasi (geser posisi + tambah/hapus
+  tombol), Setting global (resolusi game, batas FPS, renderer), tab About, dan
+  peluncuran game memakai **metode PojavLauncher asli** (JRE17/JRE21
+  OpenJDK-Android + bridge dari APK Pojav). **Sistem AOE sudah DIHAPUS total.**
 - **Status jujur**: kode v0.9.0 belum pernah dikompilasi/diuji di perangkat oleh
   agen pembuatnya (tidak ada Gradle/NDK di lingkungan agen). Kompilasi terjadi di
   GitHub Actions (`.github/workflows/build-apk.yml`, `:app:assembleDebug`), lalu
@@ -31,13 +34,15 @@ versi, atau keputusan teknis penting.**
   `AxelApplication.kt` dan `MainActivity.kt` tidak tertukar (pernah terjadi).
 - **Belum ada unit test** di repo (`app/src/test` belum ada).
 - **Alur uji di HP**:
-  1. Tab **Minecraft**: unduh versi (disarankan **MC 1.20.4 atau lebih lama**).
-  2. Tab **Mainkan**: tombol **⬇ Unduh JRE17 Pojav** (otomatis dari GitHub rilis
-     `PojavLauncherTeam/android-openjdk-build-multiarch`, tag `jre17-ec28559`).
-  3. Tombol **📦 Impor APK Pojav**: pilih file APK dari rilis resmi
-     `github.com/PojavLauncherTeam/PojavLauncher/releases` (APK tidak dipasang;
-     hanya artefak di dalamnya yang diekstrak).
-  4. Tekan **▶ Mainkan** saat semua status ✓.
+  1. Tab **Instance**: ketuk **+** untuk membuka wizard popup, pilih versi
+     (disarankan **MC 1.20.4 atau lebih lama**), loader, lalu unduh.
+  2. Setelah unduhan selesai aplikasi otomatis membuka panel Mainkan untuk
+     instance itu; runtime bawaan (JRE17/JRE21 + bridge Pojav) dipasang
+     otomatis. Bila perlu manual, panel Mainkan tetap menyediakan tombol
+     unduh JRE / impor APK Pojav resmi.
+  3. Tekan **▶ Mainkan** saat semua status ✓.
+  4. Setting ada di ikon gear kanan atas: resolusi, batas FPS, renderer,
+     kustomisasi kontrol, login offline, ganti background.
   5. Saat gagal: logcat tag `AxelBridge` (C++), `AxelJvm` (stdout/stderr JVM),
      `AxelPojav` (impor APK); file log `files/logs/axel-jvm.log` di folder game.
 
@@ -49,25 +54,26 @@ app/src/main/cpp/CMakeLists.txt      definisi libaxelbridge.so
 app/src/main/java/org/lwjgl/glfw/CallbackBridge.java
                                      kelas ART yang dicari libpojavexec.so (JANGAN dihapus)
 app/src/main/java/com/axel/launcher/
-  AxelApplication.kt, MainActivity.kt  Application + navigation rail 7 tab landscape
-  core/memory/MemoryGuard.kt         validasi alokasi RAM vs perangkat
-  core/optimal/*                     AOE: DeviceDetector, Cpu/Gpu/JvmOptimizer,
-                                     SmartRamManager, ThermalManager, PerformanceMonitor,
-                                     ModCompatibilityEngine, OptimizationEngine, MinecraftProfiles
+  AxelApplication.kt, MainActivity.kt  Application + UI: sidebar Instance/Music/Kontrol,
+                                     About di bawah, Setting ikon gear kanan atas
+  core/memory/MemoryGuard.kt         validasi alokasi RAM vs perangkat (RamPreset)
   core/perf/PotatoMode.kt            mode hemat untuk HP lemah
   core/theme/*                       AxelTheme, BackgroundPalette, DynamicColorExtractor
+  feature/about/AboutPanel.kt        tab About (pengganti Dashboard)
+  feature/settings/GameSettings.kt   LaunchSettings: resolusi, batas FPS, renderer
   feature/background/*               DynamicBackground, BackgroundSettings
-  feature/dashboard/PerformanceDashboard.kt
   feature/instance/*                 InstanceModels, InstanceRepository (JSON per instance),
                                      InstanceViewModel
   feature/minecraft/*                MojangClient (API resmi Mojang, streaming, SHA-1),
                                      (dihapus 0.9.5 — kini wizard instance)
   feature/modrinth/*                 ModrinthClient (API v2), DownloadQueue
-  feature/music/*                    MusicPlayerController (Media3), MusicStreamResolver (stub)
-  feature/touchcontrol/*             ControlPanel, OverlayConfig, TouchOverlay (keycode GLFW)
-  feature/launch/                    LaunchProfile (profil + AOE), RuntimeManager (status +
-                                     buildLaunchSpec), GameLaunchPanel (tab Mainkan),
-                                     GameScreen (SurfaceView + overlay input)
+  feature/music/*                    MusicPlayerController (ExoPlayer + playlist lokal tersimpan),
+                                     MusicStreamResolver (stub lama, tidak dipakai UI)
+  feature/touchcontrol/*             ControlPanel (kustomisasi geser/tambah tombol), ControlPrefs
+                                     (prefs axel_touch), OverlayConfig, TouchOverlay
+  feature/launch/                    LaunchProfile (heap via MemoryGuard), RuntimeManager
+                                     (status + buildLaunchSpec), GameLaunchPanel (panel
+                                     Mainkan di tab Instance), GameScreen (SurfaceView)
   feature/launch/runtime/PojavRuntimeInstaller.kt
                                      unduh/ekstrak JRE17, impor APK Pojav, impor zip/tar.xz,
                                      TarReader streaming
@@ -79,7 +85,7 @@ README.md                            ringkasan arsitektur & catatan jujur
 PANDUAN-PUSH.md                      panduan unggah ke GitHub
 ```
 
-## 4. Arsitektur Peluncuran (v0.9.23, mesin Axel + bridge Pojav)
+## 4. Arsitektur Peluncuran (v0.9.24, mesin Axel + bridge Pojav)
 
 Lokasi data runtime: `filesDir/runtime/` (`jre17/`, `lwjgl-bridge/`,
 `lwjgl-bridge/jars/`). File game: `filesDir/...` sesuai `MojangClient`/panel.
@@ -105,7 +111,7 @@ Lokasi data runtime: `filesDir/runtime/` (`jre17/`, `lwjgl-bridge/`,
    - classpath: `lwjgl-glfw-classes.jar` **paling depan**, jar lain di
      `lwjgl-bridge/**`, client.jar, library Maven Mojang yang lolos rule linux
      dan ada di disk.
-   - argumen JVM: opsi AOE dari `profile.jvmArgs` (hanya yang diawali `-`, bukan
+   - argumen JVM: opsi instance dari `profile.jvmArgs` (hanya yang diawali `-`, bukan
      `--`; opsi yang ditimpa dibuang) + opsi wajib Pojav (`-Djava.home`,
      `-Duser.home`, `-Dos.name=Linux`, `-Dos.version=Android-<REL>`,
      `-Dorg.lwjgl.opengl.libname=libgl4es_114.so`, `-Dorg.lwjgl.freetype.libname=…`,
@@ -118,8 +124,9 @@ Lokasi data runtime: `filesDir/runtime/` (`jre17/`, `lwjgl-bridge/`,
      (baris dipisah `\n`), `AXEL_GAME_DIR`, `AXEL_WINDOW_WIDTH/HEIGHT`,
      `AXEL_ENGINE=axel` ("pojav" = paksa jalur cadangan VMLauncher).
    - env proses Pojav: `JAVA_HOME`, `HOME`, `TMPDIR`, `LD_LIBRARY_PATH`,
-     `LIBGL_MIPMAP/NOERROR/NOINTOVLHACK/NORMALIZE`, `LIBGL_ES=3`,
-     `FORCE_VSYNC=false`, `POJAV_RENDERER=opengles3`, `AWTSTUB_WIDTH/HEIGHT`,
+     `LIBGL_MIPMAP/NOERROR/NOINTOVLHACK/NORMALIZE`, `LIBGL_ES` (2 untuk
+     opengles2, selain itu 3), `FORCE_VSYNC=false`, `POJAV_RENDERER` dari Setting
+     (opengles3 default / opengles2 / vulkan eksperimental), `AWTSTUB_WIDTH/HEIGHT`,
      `POJAV_NATIVEDIR`.
    Jangan hapus `FORCE_VSYNC`/`POJAV_RENDERER` (kode Pojav membaca keduanya).
 5. **C++ `axel_bridge.cpp`** (`libaxelbridge.so`):
@@ -134,7 +141,7 @@ Lokasi data runtime: `filesDir/runtime/` (`jre17/`, `lwjgl-bridge/`,
      lwjgl-bridge + env Kotlin, `setLdLibraryPath`, lalu `loadMinimalJreLibs`
      (hanya libjli/libjava/libverify + libjvm; BUKAN semua .so),
      `setupBridgeWindow(surface)`, `chdir(gameDir)`, susun opsi
-     `JNI_CreateJavaVM` dari jvmArgs AOE/Kotlin + `-Djava.class.path`
+     `JNI_CreateJavaVM` dari jvmArgs instance/Kotlin + `-Djava.class.path`
      (classpath dari `AXEL_CLASSPATH`; `-cp`/dup java.class.path dibuang; jamin
      java.home/java.library.path/os.name), `JNI_CreateJavaVM(ignoreUnrecognized)`,
      lalu `FindClass(mainClass)` + `main(String[])` lewat JNI (`invokeMain`).
@@ -172,14 +179,17 @@ Lokasi data runtime: `filesDir/runtime/` (`jre17/`, `lwjgl-bridge/`,
    di C++ (`nativeStartGame`, `nativeStatus`, `nativeSendInput`).
 7. **`GameScreen`**: `SurfaceView` + `TouchOverlay`. Drag = TOUCH_DOWN/MOVE/UP.
    Tombol overlay → keycode GLFW: JUMP 32 (Space), SNEAK 340 (Left Shift),
-   SPRINT 341 (Left Ctrl), INVENTORY 69 (E), HOTBAR 49 (1). Status bridge
+   SPRINT 341 (Left Ctrl), INVENTORY 69 (E), HOTBAR 49 (1), CHAT 84 (T),
+   DROP 81 (Q), PAUSE 256 (Esc), PERSPECTIVE 294 (F5). Status bridge
    dipoll tiap 500 ms; kegagalan ditampilkan jujur di kartu.
 
 ## 5. Aturan & Konvensi (WAJIB)
 
 - **Jangan hapus fitur yang ada** dan jangan ganti implementasi nyata dengan
   placeholder/dummy. Jangan menghapus panggilan `NativeBridge` atau mengganti
-  sistem peluncuran dengan tiruan.
+  sistem peluncuran dengan tiruan. (Pengecualian: sistem AOE `core/optimal/*`
+  dan tab Dashboard memang sudah dihapus atas permintaan pengguna di 0.9.24 -
+  jangan dihidupkan lagi.)
 - Pertahankan paket & arsitektur yang ada (`com.axel.launcher.feature.*`,
   `core.*`). Cek hubungan API antar-file sebelum mengubah tanda tangan.
 - UI update hanya lewat ViewModel + `StateFlow`; jangan simpan `Context`/`Activity`
@@ -205,12 +215,19 @@ Lokasi data runtime: `filesDir/runtime/` (`jre17/`, `lwjgl-bridge/`,
 
 ## 6. Batasan & Hal yang Belum Selesai
 
-- Hanya JRE17 yang diunduh otomatis; MC yang butuh Java 21 (≥1.20.5) akan
-  memunculkan peringatan. Rekomendasi: MC ≤ 1.20.4.
-- Renderer: **OpenGL ES 3 via GL4ES** (`opengles3`). Vulkan/zink (butuh OSMesa)
-  belum dikejar.
-- `MusicStreamResolver` masih stub (endpoint YouTube tidak di-hardcode karena
-  rapuh & melanggar ToS); pemutar Media3 siap dipakai untuk sumber yang sah.
+- Runtime bawaan APK berisi JRE17 + JRE21 (arm64-v8a); ABI lain mengunduh JRE
+  dari GitHub Pojav.
+- Renderer: **OpenGL ES 3 via GL4ES** (`opengles3`) default, `opengles2`
+  tersedia. Opsi Vulkan/Zink di Setting bersifat eksperimental dan belum ada
+  library Zink yang dibundel.
+- Pemutar musik memakai file audio lokal (SAF `OpenMultipleDocuments`, playlist
+  + volume di prefs `axel_music`). `MusicStreamResolver` (stub lama) tidak
+  dipakai UI; tidak ada streaming YouTube.
+- Batas FPS ditulis ke options.txt instance (`maxFps`, 260 = tak terbatas)
+  lewat `GameSettings.applyFpsLimit` saat game dimulai; resolusi & renderer
+  diambil dari `LaunchSettings` (prefs `axel_settings`).
+- AOE dihapus: tidak ada lagi `core/optimal`, `feature/dashboard`, tombol
+  "Optimalkan", thermal/performance monitor, atau log `aoe-optimization.log`.
 - Login online (Microsoft) belum ada — akun offline (`accessToken 0`).
 - `dummyMemory()` di `GameLaunchPanel` hanya fallback pratinjau bila
   `deviceMemory` tidak diberikan.
@@ -303,6 +320,21 @@ Lokasi data runtime: `filesDir/runtime/` (`jre17/`, `lwjgl-bridge/`,
 - 0.9.21/32: bundel JRE17 juga — assets/pojav-runtime/jre17/ (universal.tar.xz + bin-arm64.tar.xz dari components/jre-new Pojav, Java 17.0.14). installBundledRuntime kini mengekstrak JRE17 ke runtime/jre17 DAN JRE21 ke runtime/jre21 (marker .bundled-pojav-v2), plus helper isJre17Installed; RuntimeManager memilih JRE17 untuk MC yang butuh ≤17 dan JRE21 untuk ≥21. Cek kurung stripper: seimbang.
 
 - 0.9.22/33: fix compile CI 0.9.21 — jre17Dir (tidak ada) diganti jreDir pada ekstraksi JRE17 bawaan.
+
+- 0.9.24/35: permintaan pengguna — HAPUS TOTAL SISTEM AOE (`core/optimal/*` dan
+  `feature/dashboard/PerformanceDashboard.kt` dihapus, OptimizationEngine keluar
+  dari AxelApplication, LaunchProfile memakai MemoryGuard/RamPreset + argumen JVM
+  dasar, keep rule ProGuard optimal dibuang); sidebar baru: Instance, Music,
+  Kontrol, About di paling bawah; tab Mainkan & Dashboard dihapus, Setting pindah
+  ke ikon gear kanan atas; kata-kata/kutipan dihapus; panel Mainkan dibuka dari
+  PLAY instance/wizard (autoPlay menunggu status playable); Setting berisi
+  Akun/Background, Resolusi Game (preset + W/H kustom), Batas FPS, Renderer
+  Grafis (opengles3/opengles2/vulkan eksperimental), Kustomisasi Kontrol; music
+  player nyata (ExoPlayer, pilih lagu lokal SAF, playlist+volume tersimpan,
+  lanjut antar tab); kontrol sentuh bisa digeser di pratinjau + tambah/hapus
+  tombol (CHAT/DROP/F5/ESC) dengan penyimpanan ControlPrefs; MinecraftProfiles
+  dst. dihapus; README/AGENTS diperbarui. Cek statis string/brace/kurung lolos,
+  belum dikompilasi di CI.
 
 - 0.9.23/34: MESIN PELUNCUR AXEL SENDIRI (adopsi bridge Pojav, ganti mesin peluncur) — axel_bridge.cpp: runAxelLaunch jadi jalur utama: JNI_CreateJavaVM + panggil mainClass.main(String[]) lewat JNI (tanpa VMLauncher/JLI_Launch), pemuat minimal loadMinimalJreLibs (hanya libjli/libjava/libverify/libjvm), opsi dari AOE/Kotlin diteruskan dengan java.class.path dari AXEL_CLASSPATH, cleanup releaseBridgeWindow + GlobalRef surface; VMLauncher Pojav (runPojavLaunch/launchViaPojav) jadi fallback otomatis bila JNI_CreateJavaVM gagal atau AXEL_ENGINE=pojav; redirect log JVM sekali untuk kedua mesin (g_outputRedirected); penjaga g_vmCreated. RuntimeManager menambah env AXEL_ENGINE=axel. README/AGENTS diperbarui. Cek kurung stripper C++/Kotlin: seimbang.
 

@@ -9,7 +9,7 @@
 //   2) Di thread game: pasang env + LD_LIBRARY_PATH, muat library inti JRE
 //      (libjli, libjava, libverify) lalu libjvm.so, setupBridgeWindow(surface),
 //      chdir(gameDir), lalu buat JVM langsung dengan JNI_CreateJavaVM memakai
-//      opsi AOE/Kotlin (java.class.path dari AXEL_CLASSPATH) dan panggil
+//      opsi JVM dari Kotlin (java.class.path dari AXEL_CLASSPATH) dan panggil
 //      mainClass.main(String[]) lewat JNI — tanpa lapisan java launcher.
 //   3) GLFW sisi JRE memuat libpojavexec.so (System.loadLibrary("pojavexec") ->
 //      JNI_OnLoad dengan vm JRE), menggambar lewat gl4es ke Surface Android;
@@ -750,7 +750,7 @@ static void runPojavLaunch(LaunchJob *job) {
 // ── MESIN AXEL: JNI_CreateJavaVM + mainClass.main (tanpa JLI_Launch) ─────────
 // Lebih ringan dari VMLauncher: tidak ada lapisan java launcher yang mem-parsing
 // argv ulang, library JRE yang dimuat hanya inti (jli/java/verify/jvm), opsi JVM
-// dari AOE diteruskan langsung, dan argumen game dikirim sebagai String[] JNI.
+// dari Kotlin diteruskan langsung, dan argumen game dikirim sebagai String[] JNI.
 // Bila pembuatan JVM gagal, otomatis jatuh ke VMLauncher Pojav (bila tersedia).
 static void runAxelLaunch(LaunchJob *job) {
     ArtThread art;
@@ -766,7 +766,7 @@ static void runAxelLaunch(LaunchJob *job) {
         return;
     }
 
-    // Susun opsi JVM sekali (tanpa salinan argv): semua opsi AOE/Kotlin
+    // Susun opsi JVM sekali (tanpa salinan argv): semua opsi JVM dari Kotlin
     // diteruskan, kecuali -cp/-classpath dan -Djava.class.path yang kita atur
     // lewat classpath dari Kotlin.
     std::vector<std::string> opts;

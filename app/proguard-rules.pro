@@ -3,8 +3,6 @@
 -keep class com.axel.launcher.feature.instance.** { *; }
 -keep class com.axel.launcher.feature.modrinth.** { *; }
 -keep class com.axel.launcher.feature.minecraft.** { *; }
--keep class com.axel.launcher.core.optimal.MinecraftProfileId { *; }
--keep class com.axel.launcher.core.optimal.MinecraftConfig { *; }
 -keepattributes Signature, InnerClasses, EnclosingMethod
 
 # Jembatan JNI: nama kelas & method harus tetap sama karena dicari dari kode

@@ -2,9 +2,6 @@ package com.axel.launcher.feature.launch
 
 import com.axel.launcher.core.memory.MemoryGuard
 import com.axel.launcher.core.memory.RamPreset
-import com.axel.launcher.core.optimal.JvmOptimizer
-import com.axel.launcher.core.optimal.OptimizationPlan
-import com.axel.launcher.core.optimal.SmartRamManager
 import com.axel.launcher.feature.instance.Instance
 import java.io.File
 
@@ -12,9 +9,8 @@ import java.io.File
 data class LaunchValidation(val profile: LaunchProfile?, val error: String?)
 
 /**
- * Profil peluncuran per instance, kini dibangun dari rencana AOE:
- * heap dari SmartRamManager (menghormati pilihan eksplisit pengguna,
- * di-cap ke batas aman), argumen JVM dari JvmOptimizer.
+ * Profil peluncuran per instance: heap RAM divalidasi lewat MemoryGuard,
+ * argumen JVM dasar, dan argumen game offline.
  *
  * Eksekusi Minecraft Java yang sebenarnya tetap membutuhkan runtime
  * OpenJDK-Android + jembatan LWJGL (modul native terpisah).
@@ -25,7 +21,6 @@ data class LaunchProfile(
     val mainClass: String = "net.minecraft.client.main.Main",
     val jvmArgs: List<String>,
     val allocatedRamMb: Int,
-    val optimizationPlan: OptimizationPlan? = null,
 ) {
     fun toCommandLinePreview(): String =
         (jvmArgs + mainClass).joinToString(" ")
@@ -33,30 +28,17 @@ data class LaunchProfile(
 
 object LaunchProfileBuilder {
 
-    /** Bangun dari instance saja (tanpa evaluasi AOE penuh) — heap tetap divalidasi aman. */
+    /** Bangun dari instance — heap divalidasi aman lewat MemoryGuard. */
     fun build(instance: Instance, gameDir: File, device: MemoryGuard.DeviceMemory): LaunchValidation {
         val heap = RamPreset.resolve(instance.allocatedRamMb, device)
         MemoryGuard.validate(heap, device)?.let { return LaunchValidation(null, it) }
         val args = listOf(
-            "-Xms${heap / 2}M",
-            "-Xmx${heap}M",
-            "-Djava.library.path=${File(gameDir, "natives").absolutePath}",
+            "-Xms" + (heap / 2) + "M",
+            "-Xmx" + heap + "M",
+            "-Djava.library.path=" + File(gameDir, "natives").absolutePath,
         ) + gameArgs(instance, gameDir)
         return LaunchValidation(
             LaunchProfile(instance.id, gameDir, jvmArgs = args, allocatedRamMb = heap), null,
-        )
-    }
-
-    /** Bangun dari OptimizationPlan AOE — jalur utama saat tombol Play ditekan. */
-    fun build(instance: Instance, gameDir: File, plan: OptimizationPlan): LaunchValidation {
-        val device = plan.device.memory
-        MemoryGuard.validate(plan.ram.heapMb, device)?.let { return LaunchValidation(null, it) }
-        val args = plan.jvmArgs + listOf(
-            "-Djava.library.path=${File(gameDir, "natives").absolutePath}",
-        ) + gameArgs(instance, gameDir)
-        return LaunchValidation(
-            LaunchProfile(instance.id, gameDir, jvmArgs = args,
-                allocatedRamMb = plan.ram.heapMb, optimizationPlan = plan), null,
         )
     }
 
@@ -66,8 +48,12 @@ object LaunchProfileBuilder {
         "--accessToken", "0", // offline account; online auth adalah fitur terpisah
     )
 
-
     /** Java yang sebaiknya dipakai runtime untuk versi MC instance ini. */
-    fun recommendedJavaVersion(instance: Instance): Int =
-        JvmOptimizer.recommendedJava(instance.minecraftVersion)
+    fun recommendedJavaVersion(instance: Instance): Int = when {
+        instance.minecraftVersion.startsWith("1.21") -> 21
+        instance.minecraftVersion.startsWith("1.20.5") || instance.minecraftVersion.startsWith("1.20.6") -> 21
+        instance.minecraftVersion.startsWith("1.20") -> 17
+        instance.minecraftVersion.startsWith("1.18") || instance.minecraftVersion.startsWith("1.19") -> 17
+        else -> 17
+    }
 }

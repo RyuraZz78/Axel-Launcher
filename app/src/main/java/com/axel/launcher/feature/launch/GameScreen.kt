@@ -134,6 +134,10 @@ fun GameScreen(
                     OverlayFeature.SPRINT -> 341
                     OverlayFeature.INVENTORY -> 69
                     OverlayFeature.HOTBAR -> 49
+                    OverlayFeature.CHAT -> 84      // T
+                    OverlayFeature.DROP -> 81      // Q
+                    OverlayFeature.PAUSE -> 256    // ESC
+                    OverlayFeature.PERSPECTIVE -> 294 // F5
                     else -> 32
                 }
                 NativeBridge.sendInput(
@@ -169,7 +173,7 @@ fun GameScreen(
                         Spacer(Modifier.height(6.dp))
                         Text(
                             "Urutan pemasangan: tab Instance (…) buat instance — unduh file versi lengkapnya (disarankan 1.20.4) → " +
-                                "tab Mainkan (⬇ Unduh JRE17 Pojav → 📦 Impor APK PojavLauncher resmi) → ▶ Mainkan. " +
+                                "tekan PLAY pada instance (panel Mainkan memasang runtime otomatis) → ▶ Mainkan. " +
                                 "Detail teknis ada di logcat dengan tag AxelBridge / AxelJvm.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,

@@ -15,6 +15,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.axel.launcher.core.memory.MemoryGuard
 import com.axel.launcher.feature.instance.Instance
+import com.axel.launcher.feature.settings.GameSettings
+import com.axel.launcher.feature.settings.LaunchSettings
 import com.axel.launcher.feature.touchcontrol.OverlayFeature
 import com.axel.launcher.feature.touchcontrol.OverlayTheme
 import kotlinx.coroutines.launch
@@ -43,6 +45,8 @@ fun GameLaunchPanel(
     controlFeatures: Set<OverlayFeature> = OverlayFeature.entries.toSet(),
     autoPlay: Boolean = false,
     onAutoPlayConsumed: () -> Unit = {},
+    launchSettings: LaunchSettings = LaunchSettings(),
+    onBack: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -50,7 +54,8 @@ fun GameLaunchPanel(
     var status by remember(instance?.id, instance?.minecraftVersion) { mutableStateOf<RuntimeStatus?>(null) }
     var checking by remember(instance?.id) { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
-    var showGame by remember(instance?.id) { mutableStateOf(autoPlay) }
+    // Game dibuka setelah status terkonfirmasi playable (bukan langsung dari autoPlay).
+    var showGame by remember(instance?.id) { mutableStateOf(false) }
     var consumedAutoPlay by remember(instance?.id) { mutableStateOf(false) }
     var importing by remember { mutableStateOf(false) }
     var jreProgress by remember { mutableStateOf<Float?>(null) } // null=idle, -1=ukuran tak diketahui
@@ -210,13 +215,16 @@ fun GameLaunchPanel(
         val profile = validation.profile
         if (profile != null) {
             val assetsDir = File(mojangRoot, "assets")
-            val dm = context.resources.displayMetrics
+            // Pengaturan global dari menu Setting: batas FPS (options.txt),
+            // resolusi jendela game, dan renderer grafis.
+            GameSettings.applyFpsLimit(gameDir, launchSettings.fpsLimit)
             val spec = runtimeManager.buildLaunchSpec(
                 profile, gameDir, instance.minecraftVersion, assetsDir, username,
-                windowWidth = instance.resolutionWidth.coerceIn(320, 3840),
-                windowHeight = instance.resolutionHeight.coerceIn(240, 2160),
+                windowWidth = launchSettings.windowWidth.coerceIn(320, 3840),
+                windowHeight = launchSettings.windowHeight.coerceIn(240, 2160),
                 loaderProfile = rememberLoaderProfile(instance, gameDir),
                 extraJvmArgs = instance.extraJvmArgs,
+                renderer = launchSettings.renderer,
             )
             GameScreen(
                 args = spec.jvmArgs, env = spec.env, warnings = spec.warnings,
@@ -257,8 +265,13 @@ fun GameLaunchPanel(
         border = BorderStroke(2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)),
     ) {
         Column(Modifier.padding(16.dp)) {
-            Text("▶ Mainkan Minecraft Java", style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("▶ Mainkan Minecraft Java", style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                if (onBack != null) {
+                    OutlinedButton(onClick = onBack) { Text("← Kembali") }
+                }
+            }
             Spacer(Modifier.height(6.dp))
 
             if (instance == null) {
