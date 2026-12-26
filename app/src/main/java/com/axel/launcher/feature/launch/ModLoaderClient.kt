@@ -148,7 +148,8 @@ class ModLoaderClient(
         onProgress: (String, Float) -> Unit,
     ): List<String> {
         val jars = mutableListOf<String>()
-        for (((coord), (url, sha1)) in coords) {
+        for ((coord, urlSha) in coords) {
+            val (url, sha1) = urlSha
             val f = mavenFile(libsRoot, coord) ?: continue
             if (!(f.exists() && f.length() > 0 && (sha1.isBlank() || sha1Hex(f).equals(sha1, true)))) {
                 downloadStreaming(url, f, sha1) { p -> onProgress(f.name, p) }
@@ -238,7 +239,7 @@ class ModLoaderClient(
     suspend fun forgeMinecraftVersions(): List<String> = withContext(io) {
         val text = getText("https://files.minecraftforge.net/api/versions/minecraft")
         // Respons: array-of-arrays [[mcVersion, ...], ...] — ambil semua string yang tampak seperti versi.
-        val all = Regex("\"(\d+\.\d+(?:\.\d+)?)\"").findAll(text).map { it.groupValues[1] }.toList()
+        val all = Regex("\\"(\\d+\\.\\d+(?:\\.\\d+)?)\\"").findAll(text).map { it.groupValues[1] }.toList()
         all.distinct()
     }
 
@@ -283,7 +284,7 @@ class ModLoaderClient(
                     e.name == "version.json" -> versionJsonText = zip.readBytes().toString(Charsets.UTF_8)
                     e.name == "META-INF/MANIFEST.MF" -> {
                         val mf = zip.readBytes().toString(Charsets.UTF_8)
-                        installerMain = Regex("(?m)^Main-Class:\s*(.+)$").find(mf)?.groupValues?.get(1)?.trim()
+                        installerMain = Regex("(?m)^Main-Class:\\s*(.+)$").find(mf)?.groupValues?.get(1)?.trim()
                     }
                 }
                 zip.closeEntry(); e = zip.nextEntry
