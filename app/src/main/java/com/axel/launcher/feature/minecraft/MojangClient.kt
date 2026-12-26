@@ -270,6 +270,17 @@ class MojangClient(
                     return allowedNow
                 }
                 if (!allowed()) continue
+                // Library ber-classifier eksplisit (format Mojang modern, mis.
+                // "org.lwjgl:lwjgl-glfw:3.3.1:natives-linux"): artifact-nya adalah
+                // jar natives, simpan dengan nama lengkap agar tidak menimpa jar utama.
+                val classifier = parts.getOrNull(3)
+                if (classifier != null) {
+                    val natFile = File(base, "$artifact-$version-$classifier.jar")
+                    lib.downloads?.artifact?.let { art ->
+                        if (art.url.isNotBlank() && seen.add(natFile.absolutePath)) plan += art to natFile
+                    }
+                    continue
+                }
                 lib.downloads?.artifact?.let { art ->
                     if (art.url.isNotBlank()) {
                         val f = File(base, "$artifact-$version.jar")

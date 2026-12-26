@@ -209,3 +209,8 @@ Ini bagian terpenting — jangan lewati sebelum menulis kode launch.
 - Avatar beranda memakai model 3D basic bertekstur skin Minecraft 64x64. Skin diambil dari skin publik akun bernama player (lookup Mojang, cache 24 jam); bila belum login, nama default Steve, atau lookup gagal → skin Steve bawaan (`assets/skins/steve.png`).
 - Tombol gear Setting di kanan atas punya area sentuh 48dp dan respons langsung tanpa delay ripple.
 - Popup buat instance tidak lagi meminta RAM & resolusi: RAM dipilih otomatis dari kapasitas perangkat, resolusi/FPS/renderer diatur di Setting.
+
+## 0.9.27 — Perbaikan natives-linux & persiapan runtime otomatis
+- Unduhan libraries Mojang kini mengenali library ber-classifier (`natives-linux`) format version.json modern, jadi status “natives linux” ✓ untuk MC 1.20+.
+- Panel Mainkan otomatis melengkapi file Mojang yang hilang (client/assets/libraries/natives) dan memasang runtime bawaan walau dibuka manual; tombol “🔧 Perbaiki file otomatis” tersedia bila file belum lengkap.
+- Fix kompilasi `AccountSkinLoader`.

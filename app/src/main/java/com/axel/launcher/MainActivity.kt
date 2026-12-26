@@ -367,6 +367,7 @@ private fun AxelAppRoot(app: AxelApplication) {
                                     GameLaunchPanel(
                                         instance = launchInst,
                                         mojangRoot = app.minecraftRoot,
+                                        mojangClient = app.mojangClient,
                                         runtimeManager = app.runtimeManager,
                                         onGoDownload = { launchInstanceId = null; tab = MainTab.INSTANCE },
                                         deviceMemory = app.deviceMemory,

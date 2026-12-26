@@ -48,7 +48,7 @@ object AccountSkinLoader {
             (System.currentTimeMillis() - cache.lastModified() < 24L * 3600_000L)
         var file = if (fresh) cache else null
         if (file == null) {
-            val downloaded = runCatching { downloadSkin(name, cache) }.getOrNull()
+            val downloaded = runCatching { downloadSkin(name, cache) }.getOrDefault(false)
             if (downloaded) file = cache
             else if (cache.isFile && cache.length() > 0) file = cache
         }

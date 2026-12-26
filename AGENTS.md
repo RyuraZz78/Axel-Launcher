@@ -11,7 +11,7 @@ versi, atau keputusan teknis penting.**
   Kotlin + Jetpack Compose. Gaya PojavLauncher, tanpa root, semua perubahan bisa
   dibalik (tidak mengubah file sistem).
 - **Target pengguna**: HP Android 10+ (minSdk 26, targetSdk 28, compileSdk 35).
-- **Versi saat ini**: `0.9.26` (versionCode 37) — lihat `app/build.gradle.kts`.
+- **Versi saat ini**: `0.9.27` (versionCode 38) — lihat `app/build.gradle.kts`.
 - **Fitur utama**: Instance Manager (wizard popup), unduh Minecraft resmi dari
   Mojang (client, assets, libraries, natives), Modrinth (mod & modpack), loader
   resmi Fabric/Quilt/Forge/NeoForge, background dinamis + palet warna, pemutar
@@ -320,6 +320,8 @@ Lokasi data runtime: `filesDir/runtime/` (`jre17/`, `lwjgl-bridge/`,
 - 0.9.21/32: bundel JRE17 juga — assets/pojav-runtime/jre17/ (universal.tar.xz + bin-arm64.tar.xz dari components/jre-new Pojav, Java 17.0.14). installBundledRuntime kini mengekstrak JRE17 ke runtime/jre17 DAN JRE21 ke runtime/jre21 (marker .bundled-pojav-v2), plus helper isJre17Installed; RuntimeManager memilih JRE17 untuk MC yang butuh ≤17 dan JRE21 untuk ≥21. Cek kurung stripper: seimbang.
 
 - 0.9.22/33: fix compile CI 0.9.21 — jre17Dir (tidak ada) diganti jreDir pada ekstraksi JRE17 bawaan.
+
+- 0.9.27/38: fix compile CI 0.9.26 (`getOrDefault(false)` di AccountSkinLoader) + fix bug nyata natives-linux: `MojangClient.downloadLibraries` kini mendukung library ber-classifier format Mojang modern (`group:artifact:version:natives-linux` disimpan sebagai `$artifact-$version-$classifier.jar`, tidak lagi dilewati/ditimpa) sehingga natives-linux ✓ untuk MC 1.20+; GameLaunchPanel menerima `mojangClient`, otomatis melengkapi file Mojang (client/assets/libraries/natives via `ensureMojangFiles`) + memasang runtime bawaan walau panel dibuka manual (tidak lagi bergantung `mojangFilesComplete`), tombol "🔧 Perbaiki file otomatis" di cabang file belum lengkap, autoPlay tidak dikonsumsi sebelum persiapan selesai.
 
 - 0.9.26/37: avatar beranda jadi model 3D basic bertekstur skin Minecraft 64x64 (`feature/account/AccountSkinLoader.kt`): lookup publik Mojang berdasarkan nama player (api.mojang.com → sessionserver → textures.minecraft.net), cache `filesDir/skins/<nama>.png` 24 jam; nama kosong/Steve/gagal → skin Steve bawaan `assets/skins/steve.png` (dibuat prosedural, format skin 64x64, skin 64x32 dilengkapi). Render wajah bertekstur per-piksel + backface culling + RLE per baris, drag rotasi tetap. Tombol Setting kanan atas jadi `SettingsGearButton` 48dp tanpa ripple (respons langsung). Wizard instance: opsi RAM & resolusi dihapus dari popup — RAM otomatis lewat `MemoryGuard.recommendedHeapMb(inspect(context))`, resolusi default Instance (diatur di Setting/Manage).
 

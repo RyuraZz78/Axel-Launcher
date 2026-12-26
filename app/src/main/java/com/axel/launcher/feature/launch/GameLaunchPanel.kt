@@ -35,6 +35,7 @@ import java.io.File
 fun GameLaunchPanel(
     instance: Instance?,
     mojangRoot: File,
+    mojangClient: MojangClient? = null,
     runtimeManager: RuntimeManager,
     onGoDownload: () -> Unit,
     onPlaytimeRecorded: (seconds: Long) -> Unit = {},
@@ -145,7 +146,7 @@ fun GameLaunchPanel(
      * lalu bridge dari APK PojavLauncher resmi — keduanya diunduh langsung,
      * tanpa pemilihan file manual. Dipanggil sekali per instance.
      */
-    fun autoPrepareRuntime() {
+    fun autoPrepareRuntime(openWhenReady: Boolean = true, repairMojang: Boolean = false) {
         val inst = installer ?: run { message = "Installer runtime tidak tersedia."; return }
         if (autoPreparing || autoPrepareTried) return
         autoPrepareTried = true
@@ -153,13 +154,35 @@ fun GameLaunchPanel(
         importing = true
         scope.launch {
             try {
+                val instData = instance
+                val mcVer = instData?.minecraftVersion ?: ""
+                // 0) Bila diminta (autoPlay / perbaikan manual / hanya natives kurang),
+                //    lengkapi file Mojang resmi yang belum ada. File yang sudah ada
+                //    dilewati sehingga aman dipanggil berulang.
+                var mojangError: String? = null
+                var stPre = runtimeManager.status(mcVer)
+                status = stPre
+                if (repairMojang && instData != null && mojangClient != null && !stPre.mojangFilesComplete) {
+                    message = "Melengkapi file Minecraft resmi yang belum lengkap…"
+                    runCatching { ensureMojangFiles(instData, mojangClient, mojangRoot) }
+                        .onFailure { e ->
+                            mojangError = "Gagal melengkapi file Mojang: " + (e.message ?: "error") +
+                                ". Periksa internet lalu coba lagi."
+                            message = mojangError
+                        }
+                    stPre = runtimeManager.status(mcVer)
+                    status = stPre
+                }
                 // 1) Runtime bawaan dari assets/ dulu (offline, tanpa unduh).
                 runCatching { inst.installBundledRuntime(context) }
                     .onSuccess { n -> if (n > 0) message = "Runtime bawaan terpasang (" + n + " file). Memeriksa status…" }
                     .onFailure { e -> message = "Runtime bawaan belum bisa dipasang: " + (e.message ?: "error") + ". Melanjutkan unduhan otomatis." }
-                var stB = runtimeManager.status(instance?.minecraftVersion ?: "")
+                var stB = runtimeManager.status(mcVer)
                 status = stB
-                if (stB.playable) { showGame = true; consumedAutoPlay = true; onAutoPlayConsumed(); return@launch }
+                if (stB.playable) {
+                    if (openWhenReady) { showGame = true; consumedAutoPlay = true; onAutoPlayConsumed() }
+                    return@launch
+                }
                 // 2) JRE17 bila belum ada JVM sama sekali.
                 val st0 = status
                 if (st0 != null && !st0.androidJvmPresent) {
@@ -180,10 +203,11 @@ fun GameLaunchPanel(
                 status = st2
                 message = when {
                     st2.playable -> "Semua siap — membuka game…"
+                    mojangError != null -> (mojangError ?: "") + " Masih kurang: " + st2.missing().joinToString(", ")
                     st2.androidJvmPresent && st2.lwjglBridgePresent -> "Runtime terpasang, tetapi JNI belum termuat: " + st2.missing().joinToString(", ")
                     else -> "Masih kurang: " + st2.missing().joinToString(", ")
                 }
-                if (st2.playable) { showGame = true; consumedAutoPlay = true; onAutoPlayConsumed() }
+                if (st2.playable && openWhenReady) { showGame = true; consumedAutoPlay = true; onAutoPlayConsumed() }
             } finally {
                 autoPreparing = false
                 importing = false
@@ -243,15 +267,26 @@ fun GameLaunchPanel(
     // langsung; bila ada yang kurang, panel tetap di tab Mainkan dengan tombol
     // unduh/impor yang belum terpasang (jujur, tidak berpura-pura bisa main).
     LaunchedEffect(autoPlay, status?.playable, instance?.id) {
-        if (autoPlay && !consumedAutoPlay && instance != null) {
-            if (status?.playable == true) { showGame = true; consumedAutoPlay = true; onAutoPlayConsumed() }
-            else if (status != null && status?.mojangFilesComplete == true && !autoPreparing && !autoPrepareTried) {
-                // File MC lengkap tapi JRE/bridge belum ada -> pasang otomatis dari GitHub resmi.
-                autoPrepareRuntime()
-            } else if (status != null && status?.mojangFilesComplete != true) {
-                consumedAutoPlay = true; onAutoPlayConsumed()
+        val st = status ?: return@LaunchedEffect
+        val inst = instance ?: return@LaunchedEffect
+        if (st.playable) {
+            if (autoPlay && !consumedAutoPlay) { showGame = true; consumedAutoPlay = true; onAutoPlayConsumed() }
+            return@LaunchedEffect
+        }
+        if (!autoPreparing && !autoPrepareTried) {
+            val runtimeMissing = !st.androidJvmPresent || !st.lwjglBridgePresent || !st.bridgeLibraryLoaded
+            val onlyNativesMissing = st.clientJarOk && st.versionJsonOk && st.assetsOk && st.librariesOk && !st.nativesOk
+            // Pasang otomatis runtime bawaan walau panel dibuka manual; perbaikan
+            // file Mojang penuh hanya untuk autoPlay atau bila hanya natives kurang.
+            if (runtimeMissing || onlyNativesMissing || (autoPlay && mojangClient != null && !st.mojangFilesComplete)) {
+                autoPrepareRuntime(
+                    openWhenReady = autoPlay,
+                    repairMojang = autoPlay || onlyNativesMissing,
+                )
+                return@LaunchedEffect
             }
         }
+        if (autoPlay && !consumedAutoPlay) { consumedAutoPlay = true; onAutoPlayConsumed() }
     }
     // Panel dibuka manual (bukan autoPlay): bila file MC lengkap tetapi runtime
     // kurang, pengguna bisa memasangnya otomatis dengan satu tombol di bawah.
@@ -346,7 +381,7 @@ fun GameLaunchPanel(
                                 Spacer(Modifier.height(8.dp))
                             }
                             Button(
-                                onClick = { autoPrepareTried = false; autoPrepareRuntime() },
+                                onClick = { autoPrepareTried = false; autoPrepareRuntime(openWhenReady = true, repairMojang = true) },
                                 enabled = !importing && installer != null,
                                 modifier = Modifier.fillMaxWidth(),
                             ) { Text(if (autoPreparing) "Menyiapkan permainan…" else "⚡ Pasang Otomatis & Mainkan") }
@@ -412,6 +447,13 @@ fun GameLaunchPanel(
                             Spacer(Modifier.height(8.dp))
                             Button(onClick = onGoDownload) { Text("⬇ Buat/Unduh via tab Instance (+)") }
                             Spacer(Modifier.width(8.dp))
+                            if (mojangClient != null) {
+                                Button(
+                                    onClick = { autoPrepareTried = false; autoPrepareRuntime(openWhenReady = false, repairMojang = true) },
+                                    enabled = !importing && !autoPreparing,
+                                ) { Text(if (importing) "Memperbaiki…" else "🔧 Perbaiki file otomatis") }
+                                Spacer(Modifier.width(8.dp))
+                            }
                             OutlinedButton(onClick = { refresh() }) { Text("↻ Periksa ulang") }
                         }
                     }
@@ -459,5 +501,40 @@ private fun StatusLine(label: String, ok: Boolean) {
             fontWeight = FontWeight.Bold)
         Spacer(Modifier.width(6.dp))
         Text(label, style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+
+/**
+ * Lengkapi file Mojang resmi yang hilang untuk [inst] (client, assets, libraries,
+ * termasuk jar natives-linux format Mojang modern) lalu salin natives ke
+ * <mc>/natives-linux. File yang sudah ada dilewati (verifikasi SHA-1 tetap jalan).
+ */
+private suspend fun ensureMojangFiles(
+    inst: Instance,
+    mojang: MojangClient,
+    minecraftRoot: File,
+) {
+    val entry = mojang.fetchManifest().versions.firstOrNull { it.id == inst.minecraftVersion }
+        ?: error("Versi " + inst.minecraftVersion + " tidak ada di manifest resmi Mojang")
+    val versionDir = File(minecraftRoot, inst.minecraftVersion)
+    val clientJar = File(versionDir, inst.minecraftVersion + ".jar")
+    val versionJson = File(versionDir, inst.minecraftVersion + ".json")
+    if (!clientJar.exists() || clientJar.length() <= 0L || !versionJson.exists() || versionJson.length() <= 0L) {
+        mojang.downloadClient(entry, minecraftRoot) { }
+    }
+    val detail = mojang.fetchVersionDetail(entry)
+    mojang.downloadAssets(detail, File(minecraftRoot, "assets")) { _, _ -> }
+    val libsDir = File(minecraftRoot, "libraries")
+    mojang.downloadLibraries(detail, libsDir) { _, _ -> }
+    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val nativesDir = File(versionDir, "natives-linux").apply { mkdirs() }
+        libsDir.walkTopDown().forEach { f ->
+            if (f.isFile && f.name.endsWith(".jar", ignoreCase = true) &&
+                f.name.contains("natives-linux", ignoreCase = true)
+            ) {
+                f.copyTo(File(nativesDir, f.name), overwrite = true)
+            }
+        }
     }
 }
