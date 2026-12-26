@@ -448,8 +448,17 @@ private fun AxelAppRoot(app: AxelApplication) {
 private data class McBox(
     val minX: Float, val minY: Float, val minZ: Float,
     val maxX: Float, val maxY: Float, val maxZ: Float,
-    val faceFront: Color, val faceSide: Color, val faceTop: Color,
+    val colorFront: Color, val colorBack: Color,
+    val colorLeft: Color, val colorRight: Color,
+    val colorTop: Color, val colorBottom: Color,
 )
+
+/** Satu wajah kubus model 3D: empat sudut dalam koordinat model + warnanya. */
+private data class McFace(
+    val a: McVec, val b: McVec, val c: McVec, val d: McVec, val color: Color, val depth: Float,
+)
+
+private data class McVec(val x: Float, val y: Float, val z: Float)
 
 private fun mcShade(c: Color, f: Float): Color = Color(
     red = (c.red * f).coerceIn(0f, 1f),
@@ -459,110 +468,164 @@ private fun mcShade(c: Color, f: Float): Color = Color(
 )
 
 /**
- * Model pemain Minecraft asli 3D, 1:1 dalam satuan piksel model.
- * Ukuran kotak (lebar x tinggi x dalam, piksel):
- * kepala 8x8x8, badan 8x12x4, lengan 4x12x4, kaki 4x12x4.
- * Tinggi total 32 piksel; rentang x model mulai dari x=0 (lengan kiri)
- * sampai x=16 (ujung lengan kanan); z=0 adalah bidang depan.
+ * Model pemain Minecraft asli 3D yang bisa DIPUTAR dengan digeser.
  *
- * Proyeksi ortografik miring yang sama untuk semua sisi:
- * layarX = x + 0.38*z, layarY = y - 0.22*z. Jadi wajah depan, sisi kanan,
- * dan atas terlihat seperti render model 3D asli, dengan ukuran piksel
- * model yang tidak pernah diubah.
+ * Kotak model persis aslinya (satuan piksel): kepala 8x8x8, badan 8x12x4,
+ * lengan/kaki 4x12x4, total tinggi 32. Geser horizontal memutar model
+ * mengelilingi sumbu Y (yaw); geser vertikal memutar mengelilingi sumbu X
+ * (pitch, dibatasi -0.45..0.55 rad). Semua wajah digambar dengan painter
+ * algorithm (urut kedalaman kamera) sehingga sisi yang menghadap kamera
+ * selalu menutupi sisi belakang — seperti render 3D sungguhan.
  *
- * Shader mengikuti tekstur Steve klasik: wajah depan, rambut dua baris di
- * atas wajah, lengan memakai baju di 5 piksel atas lalu kulit, kaki
- * memakai celana lalu sepatu pada 2 piksel terbawah. Warna tiap sisi
- * memakai shading sisi/atas tetap agar kubus terbaca sebagai 3D.
+ * Tekstur memakai palet & tata letak Steve klasik per wajah: wajah depan
+ * lengkap dengan mata/hidung/mulut, sisi untuk lengan/kaki digambar per
+ * piksel (baju di atas, kulit/sepatu di bawah) agar perbatasan antar-piksel
+ * tetap tajam dan proporsional 1:1 dengan model.
  */
 @Composable
 private fun PlayerSkin(playerName: String) {
+    // Sudut awal: sedikit serong agar terlihat 3D sejak pertama.
+    var yaw by remember { mutableFloatStateOf(-0.62f) }
+    var pitch by remember { mutableFloatStateOf(0.18f) }
+
     val skin = Color(0xFFB47A4F)
     val hair = Color(0xFF3B2214)
     val shirt = Color(0xFF00AAAA)
     val pants = Color(0xFF4040C8)
     val shoes = Color(0xFF686868)
 
-    val boxes = listOf(
-        // Kepala: x 4..12, y 0..8, z 0..8 (8x8x8)
-        McBox(4f, 0f, 0f, 12f, 8f, 8f, skin, mcShade(skin, 0.72f), mcShade(skin, 1.16f)),
-        // Badan: x 4..12, y 8..20, z 0..4 (8x12x4)
-        McBox(4f, 8f, 0f, 12f, 20f, 4f, shirt, mcShade(shirt, 0.72f), mcShade(shirt, 1.16f)),
-        // Lengan kiri: x 0..4, y 8..20, z 0..4 (4x12x4)
-        McBox(0f, 8f, 0f, 4f, 20f, 4f, shirt, mcShade(shirt, 0.72f), mcShade(shirt, 1.16f)),
-        // Lengan kanan: x 12..16, y 8..20, z 0..4 (4x12x4)
-        McBox(12f, 8f, 0f, 16f, 20f, 4f, shirt, mcShade(shirt, 0.72f), mcShade(shirt, 1.16f)),
-        // Kaki kiri: x 4..8, y 20..32, z 0..4 (4x12x4)
-        McBox(4f, 20f, 0f, 8f, 32f, 4f, pants, mcShade(pants, 0.72f), mcShade(pants, 1.16f)),
-        // Kaki kanan: x 8..12, y 20..32, z 0..4 (4x12x4)
-        McBox(8f, 20f, 0f, 12f, 32f, 4f, pants, mcShade(pants, 0.72f), mcShade(pants, 1.16f)),
+    fun box(
+        minX: Float, minY: Float, minZ: Float, maxX: Float, maxY: Float, maxZ: Float,
+        front: Color, sideL: Color, sideR: Color, top: Color, back: Color,
+    ) = McBox(
+        minX, minY, minZ, maxX, maxY, maxZ,
+        front, back,
+        mcShade(sideL, 0.82f), mcShade(sideR, 0.82f),
+        mcShade(top, 1.14f), mcShade(front, 0.55f),
     )
 
-    Canvas(Modifier.size(width = 74.dp, height = 136.dp)) {
-        // Proyeksi: x layar = x + 0.38*z ; y layar = y - 0.22*z.
-        // Rentang layar: x 0..19.04 ; y -1.98..32 (dari z maks 9 dan y 32).
-        val totalW = 19.04f
-        val totalH = 33.98f
-        val u = minOf(size.width / totalW, size.height / totalH)
-        val ox = (size.width - totalW * u) / 2f
-        val oy = (size.height - totalH * u) / 2f + 1.98f * u
-        fun p(x: Float, y: Float, z: Float): androidx.compose.ui.geometry.Offset =
-            androidx.compose.ui.geometry.Offset(ox + (x + 0.38f * z) * u, oy + (y - 0.22f * z) * u)
-        fun quad(a: androidx.compose.ui.geometry.Offset, b: androidx.compose.ui.geometry.Offset, c: androidx.compose.ui.geometry.Offset, d: androidx.compose.ui.geometry.Offset, col: Color) {
-            val path = androidx.compose.ui.graphics.Path().apply {
-                moveTo(a.x, a.y); lineTo(b.x, b.y); lineTo(c.x, c.y); lineTo(d.x, d.y); close()
+    // Model berpusat di x=8, z=2 (tengah kedalaman), y dari 0 (atas kepala)
+    // sampai 32 (telapak kaki).
+    val boxes = listOf(
+        box(4f, 0f, -2f, 12f, 8f, 6f, skin, skin, skin, skin, skin),          // kepala 8x8x8 (z -2..6)
+        box(4f, 8f, 0f, 12f, 20f, 4f, shirt, shirt, shirt, shirt, shirt),      // badan 8x12x4
+        box(0f, 8f, 0f, 4f, 20f, 4f, shirt, shirt, shirt, shirt, skin),         // lengan kiri
+        box(12f, 8f, 0f, 16f, 20f, 4f, shirt, shirt, shirt, shirt, skin),       // lengan kanan
+        box(4f, 20f, 0f, 8f, 32f, 4f, pants, pants, pants, pants, pants),       // kaki kiri
+        box(8f, 20f, 0f, 12f, 32f, 4f, pants, pants, pants, pants, pants),      // kaki kanan
+    )
+
+    Box(
+        Modifier.size(width = 104.dp, height = 150.dp)
+            .pointerInput(playerName) {
+                detectDragGestures(
+                    onDrag = { change, dragAmount ->
+                        change.consume()
+                        yaw -= dragAmount.x * 0.008f
+                        pitch = (pitch + dragAmount.y * 0.004f).coerceIn(-0.45f, 0.55f)
+                    },
+                )
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(Modifier.fillMaxSize()) {
+            val cx = size.width / 2f
+            val cy = size.height / 2f + 4.dp.toPx()
+            // Skala: rentang model setelah rotasi -31..31, diberi ruang aman.
+            val u = minOf(size.width, size.height) / 17.5f
+            val cosY = kotlin.math.cos(yaw); val sinY = kotlin.math.sin(yaw)
+            val cosX = kotlin.math.cos(pitch); val sinX = kotlin.math.sin(pitch)
+            fun rot(v: McVec): McVec {
+                // Pusat model: (8, 16, 2)
+                val dx = v.x - 8f; val dy = v.y - 16f; val dz = v.z - 2f
+                // Yaw mengelilingi sumbu Y
+                val x1 = dx * cosY + dz * sinY
+                val z1 = -dx * sinY + dz * cosY
+                // Pitch mengelilingi sumbu X
+                val y2 = dy * cosX - z1 * sinX
+                val z2 = dy * sinX + z1 * cosX
+                return McVec(x1, y2, z2)
             }
-            drawPath(path, col)
-        }
-        fun rectFront(x: Float, y: Float, w: Float, h: Float, col: Color) {
-            drawRect(col, topLeft = p(x, y, 0f), size = androidx.compose.ui.geometry.Size(w * u, h * u))
-        }
+            fun proj(v: McVec): androidx.compose.ui.geometry.Offset {
+                val r = rot(v)
+                return androidx.compose.ui.geometry.Offset(cx + r.x * u, cy + r.y * u)
+            }
+            val faces = mutableListOf<McFace>()
+            fun quadFace(a: McVec, b: McVec, c: McVec, d: McVec, color: Color) {
+                val pa = proj(a); val pb = proj(b); val pc = proj(c); val pd = proj(d)
+                val depth = (rot(a).z + rot(b).z + rot(c).z + rot(d).z) / 4f
+                val path = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(pa.x, pa.y); lineTo(pb.x, pb.y); lineTo(pc.x, pc.y); lineTo(pd.x, pd.y); close()
+                }
+                // Hanya simpan — digambar sekali terurut painter di akhir Canvas.
+                faces.add(McFace(a, b, c, d, color, depth))
+            }
+            fun drawBox(b: McBox) {
+                // Belakang (z maks)
+                quadFace(McVec(b.maxX, b.minY, b.maxZ), McVec(b.minX, b.minY, b.maxZ), McVec(b.minX, b.maxY, b.maxZ), McVec(b.maxX, b.maxY, b.maxZ), b.colorBack)
+                // Depan (z min)
+                quadFace(McVec(b.minX, b.minY, b.minZ), McVec(b.maxX, b.minY, b.minZ), McVec(b.maxX, b.maxY, b.minZ), McVec(b.minX, b.maxY, b.minZ), b.colorFront)
+                // Kiri (x min)
+                quadFace(McVec(b.minX, b.minY, b.maxZ), McVec(b.minX, b.minY, b.minZ), McVec(b.minX, b.maxY, b.minZ), McVec(b.minX, b.maxY, b.maxZ), b.colorLeft)
+                // Kanan (x maks)
+                quadFace(McVec(b.maxX, b.minY, b.minZ), McVec(b.maxX, b.minY, b.maxZ), McVec(b.maxX, b.maxY, b.maxZ), McVec(b.maxX, b.maxY, b.minZ), b.colorRight)
+                // Atas (y min)
+                quadFace(McVec(b.minX, b.minY, b.minZ), McVec(b.maxX, b.minY, b.minZ), McVec(b.maxX, b.minY, b.maxZ), McVec(b.minX, b.minY, b.maxZ), b.colorTop)
+                // Bawah (y maks)
+                quadFace(McVec(b.minX, b.maxY, b.maxZ), McVec(b.maxX, b.maxY, b.maxZ), McVec(b.maxX, b.maxY, b.minZ), McVec(b.minX, b.maxY, b.minZ), b.colorBottom)
+            }
 
-        // 1) Semua sisi kanan (tergelap) — digambar lebih dulu.
-        for (b in boxes) {
-            quad(p(b.maxX, b.minY, b.minZ), p(b.maxX, b.minY, b.maxZ), p(b.maxX, b.maxY, b.maxZ), p(b.maxX, b.maxY, b.minZ), b.faceSide)
+            // Piksel wajah depan/sisi dalam koordinat model, digambar sebagai
+            // quad kecil 1x1 piksel agar perbatasan tetap 1:1.
+            fun pxFront(x: Float, y: Float, col: Color, z: Float = 0f) {
+                quadFace(McVec(x, y, z), McVec(x + 1f, y, z), McVec(x + 1f, y + 1f, z), McVec(x, y + 1f, z), col)
+            }
+            fun pxRight(x: Float, zz: Float, y: Float, col: Color) {
+                // x tetap di sisi kanan kotak; zz adalah kedalaman 0..8 (kepala) / 0..4.
+                quadFace(McVec(x, y, zz), McVec(x, y, zz + 1f), McVec(x, y + 1f, zz + 1f), McVec(x, y + 1f, zz), col)
+            }
+
+            for (b in boxes) drawBox(b)
+
+            // Wajah depan (z=0): rambut 2 baris, sisi rambut, mata, hidung, mulut.
+            val eyeWhite = Color.White; val iris = Color(0xFF3A2F7A); val mouth = Color(0xFF7A4A21)
+            for (x in 4..11) { pxFront(x.toFloat(), 0f, hair, -2f); pxFront(x.toFloat(), 1f, hair, -2f) }
+            pxFront(4f, 2f, hair, -2f); pxFront(11f, 2f, hair, -2f); pxFront(4f, 3f, hair, -2f); pxFront(11f, 3f, hair, -2f)
+            pxFront(5f, 4f, eyeWhite, -2f); pxFront(6f, 4f, iris, -2f); pxFront(9f, 4f, eyeWhite, -2f); pxFront(10f, 4f, iris, -2f)
+            pxFront(7f, 5f, mcShade(skin, 0.88f), -2f); pxFront(8f, 5f, mcShade(skin, 0.88f), -2f)
+            pxFront(7f, 6f, mouth, -2f); pxFront(8f, 6f, mouth, -2f)
+
+            // Lengan: baju 5px di atas (y 8..13), kulit di bawah (y 13..20) — depan & sisi kanan.
+            for (x in 0..3) for (y in 13..19) pxFront(x.toFloat(), y.toFloat(), skin)
+            for (x in 12..15) for (y in 13..19) pxFront(x.toFloat(), y.toFloat(), skin)
+            for (y in 13..19) pxRight(16f, 0f, y.toFloat(), mcShade(skin, 0.82f))
+            // Kaki: sepatu 2px terbawah (y 30..32) — depan & sisi kanan kaki kanan.
+            for (x in 4..7) for (y in 30..31) pxFront(x.toFloat(), y.toFloat(), shoes)
+            for (x in 8..11) for (y in 30..31) pxFront(x.toFloat(), y.toFloat(), shoes)
+            for (y in 30..31) pxRight(12f, 0f, y.toFloat(), mcShade(shoes, 0.82f))
+            // Rambut menutupi atas kepala: baris piksel y=0 pada bidang atas
+            // (digambar sebagai quad horizontal y=0, x 4..12, z -2..6).
+            for (zz in -2..5) for (x in 4..11) {
+                quadFace(McVec(x.toFloat(), 0f, zz.toFloat()), McVec(x + 1f, 0f, zz.toFloat()), McVec(x + 1f, 0f, zz + 1f), McVec(x.toFloat(), 0f, zz + 1f), mcShade(hair, 1.14f))
+            }
+
+            // Urutkan painter: dari paling jauh ke paling dekat kamera
+            // (z hasil rotasi kecil = jauh). Gambar ulang semua wajah terurut.
+            val ordered = faces.sortedBy { it.depth }
+            for (f in ordered) {
+                val pa = proj(f.a); val pb = proj(f.b); val pc = proj(f.c); val pd = proj(f.d)
+                val path = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(pa.x, pa.y); lineTo(pb.x, pb.y); lineTo(pc.x, pc.y); lineTo(pd.x, pd.y); close()
+                }
+                drawPath(path, f.color)
+            }
         }
-        // Sisi detail yang terlihat oleh proyeksi ini:
-        // lengan kanan bawah kulit (y 13..20), sepatu kaki kanan (y 30..32),
-        // telinga pada sisi kepala (y 4..6, z 3..5).
-        quad(p(16f, 13f, 0f), p(16f, 13f, 4f), p(16f, 20f, 4f), p(16f, 20f, 0f), mcShade(skin, 0.72f))
-        quad(p(12f, 30f, 0f), p(12f, 30f, 4f), p(12f, 32f, 4f), p(12f, 32f, 0f), mcShade(shoes, 0.72f))
-        quad(p(12f, 4f, 3f), p(12f, 4f, 5f), p(12f, 6f, 5f), p(12f, 6f, 3f), mcShade(skin, 0.88f))
-
-        // 2) Semua sisi atas (paling terang).
-        for (b in boxes) {
-            quad(p(b.minX, b.minY, b.minZ), p(b.maxX, b.minY, b.minZ), p(b.maxX, b.minY, b.maxZ), p(b.minX, b.minY, b.maxZ), b.faceTop)
-        }
-        // Lapisan rambut model asli (overlay diperbesar 0.5 piksel):
-        // kepala overlay x 3.5..12.5, y -0.5..8.5, z -0.5..8.5.
-        quad(p(3.5f, -0.5f, -0.5f), p(12.5f, -0.5f, -0.5f), p(12.5f, -0.5f, 8.5f), p(3.5f, -0.5f, 8.5f), mcShade(hair, 1.16f))
-        quad(p(12.5f, -0.5f, -0.5f), p(12.5f, -0.5f, 8.5f), p(12.5f, 1.5f, 8.5f), p(12.5f, 1.5f, -0.5f), mcShade(hair, 0.72f))
-        quad(p(12.5f, -0.5f, 7.5f), p(12.5f, -0.5f, 8.5f), p(12.5f, 8.5f, 8.5f), p(12.5f, 8.5f, 7.5f), mcShade(hair, 0.72f))
-
-        // 3) Semua wajah depan (paling terang kedua).
-        for (b in boxes) {
-            rectFront(b.minX, b.minY, b.maxX - b.minX, b.maxY - b.minY, b.faceFront)
-        }
-
-        // Wajah depan Steve standar, grid kepala x=4..12, y=0..8:
-        // rambut 2 baris atas penuh + 1 piksel sisi pada baris 3-4,
-        // mata (putih + iris ungu), hidung, mulut.
-        val eyeWhite = Color.White
-        val iris = Color(0xFF3A2F7A)
-        val mouthCol = Color(0xFF7A4A21)
-        fun px(x: Int, y: Int, col: Color) = rectFront(x.toFloat(), y.toFloat(), 1f, 1f, col)
-        for (x in 4..11) { px(x, 0, hair); px(x, 1, hair) }
-        px(4, 2, hair); px(11, 2, hair); px(4, 3, hair); px(11, 3, hair)
-        px(5, 4, eyeWhite); px(6, 4, iris); px(9, 4, eyeWhite); px(10, 4, iris)
-        px(7, 5, mcShade(skin, 0.88f)); px(8, 5, mcShade(skin, 0.88f))
-        px(7, 6, mouthCol); px(8, 6, mouthCol)
-
-        // Lengan: 5 piksel atas baju (y 8..13), bawahnya kulit (y 13..20).
-        for (x in 0..3) for (y in 13..19) px(x, y, skin)
-        for (x in 12..15) for (y in 13..19) px(x, y, skin)
-        // Kaki: celana y 20..30, sepatu abu-abu y 30..32 (2 piksel terbawah).
-        for (x in 4..7) for (y in 30..31) px(x, y, shoes)
-        for (x in 8..11) for (y in 30..31) px(x, y, shoes)
+        Text(
+            "↔ geser untuk memutar",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 2.dp),
+        )
     }
 }
 

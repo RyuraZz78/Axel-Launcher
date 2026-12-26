@@ -11,7 +11,7 @@ versi, atau keputusan teknis penting.**
   Kotlin + Jetpack Compose. Gaya PojavLauncher, tanpa root, semua perubahan bisa
   dibalik (tidak mengubah file sistem).
 - **Target pengguna**: HP Android 10+ (minSdk 26, targetSdk 28, compileSdk 35).
-- **Versi saat ini**: `0.9.15` (versionCode 26) — lihat `app/build.gradle.kts`.
+- **Versi saat ini**: `0.9.16` (versionCode 27) — lihat `app/build.gradle.kts`.
 - **Fitur utama**: Instance Manager, unduh Minecraft resmi dari Mojang (client,
   assets, libraries, natives), Modrinth (cari + unduh mod), background dinamis +
   palet warna, pemutar musik (Media3), overlay kontrol sentuh ala Bedrock,
@@ -279,6 +279,8 @@ Lokasi data runtime: `filesDir/runtime/` (`jre17/`, `lwjgl-bridge/`,
 - 0.9.14/25: chip Background/Hapus BG di kanan atas area utama DIHAPUS (ganti background tetap ada di tab Setting: Ganti/Hapus Background); ikon sidebar emoji berwarna diganti RailIcon minimalis digambar Canvas garis 1 warna tema-aware (kubus Instance, grafik Dashboard, not Music, d-pad Kontrol, segitiga Mainkan, gear Setting; aktif = primaryContainer + garis lebih tebal) dan MainTab.icon dihapus; avatar lingkaran huruf diganti PlayerSkin: skin player bloky ala Minecraft digambar Canvas, warna kulit/rambut/baju/celana diturunkan stabil dari hash nama akun (tiap nama beda tampilan tanpa file skin eksternal).
 
 - 0.9.15/26: PlayerSkin digambar ulang persis model pemain Minecraft 3D 1:1 — kotak kepala 8x8x8, badan 8x12x4, lengan/kaki 4x12x4 (total tinggi 32 piksel), proyeksi ortografik miring tetap (layarX=x+0.38z, layarY=y-0.22z) sehingga wajah depan + sisi kanan + atas terlihat; semua sisi digambar berurutan (sisi, atas, depan) dengan shading tetap, overlay rambut diperbesar 0.5 piksel seperti model asli, wajah Steve standar (rambut 2 baris, mata, hidung, mulut), lengan baju 5px lalu kulit, kaki celana lalu sepatu 2px. Menghapus @Composable yang salah pada data class McBox dari kode sebelumnya. Cek kurung stripper: seimbang.
+
+- 0.9.16/27: PlayerSkin kini BISA DIGESER untuk memutar 3D — render diganti dari proyeksi miring tetap menjadi model kubus asli (kepala 8x8x8, badan 8x12x4, lengan/kaki 4x12x4) dengan rotasi yaw (geser horizontal) + pitch terbatas (geser vertikal, -0.45..0.55 rad) dan painter algorithm (semua wajah McFace diurutkan kedalaman kamera lalu digambar ulang terurut, drawPath langsung di quadFace dihapus) sehingga sisi yang menghadap kamera selalu benar; detail piksel wajah/lengan/sepatu/rambut digambar per-piksel 1x1 model pada bidang yang benar (wajah kepala z=-2 setelah kepala digeser z -2..6). Label petunjuk "geser untuk memutar" di bawah skin. Cek kurung stripper: seimbang.
 
 ## 9. Alur Update di Folder Lokal
 
