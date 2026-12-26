@@ -501,6 +501,7 @@ private fun AxelHome(
             if (showCreate) {
                 CreateInstanceWizard(
                     mojang = mojangClient, loaderClient = modLoaderClient,
+                    modrinth = app.modrinthClient,
                     minecraftRoot = minecraftRoot, repo = repo,
                     onDone = { inst -> vm.select(inst.id); vm.refresh(); showCreate = false },
                     onDismiss = { showCreate = false; vm.refresh() },

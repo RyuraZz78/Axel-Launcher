@@ -49,6 +49,38 @@ class ModrinthClient(
         }
     }
 
+    /** Cari modpack (project_type:modpack) di Modrinth untuk dipilih di wizard. */
+    suspend fun searchModpacks(query: String, limit: Int = 10): ModSearchResponse =
+        withContext(io) {
+            val q = URLEncoder.encode(query, "UTF-8")
+            val facets = URLEncoder.encode("[[\"project_type:modpack\"]]", "UTF-8")
+            val url = "https://api.modrinth.com/v2/search?query=$q&limit=$limit&offset=0&facets=$facets"
+            val req = Request.Builder().url(url).header("User-Agent", userAgent).get().build()
+            http.newCall(req).execute().use { resp ->
+                check(resp.isSuccessful) { "Pencarian modpack HTTP ${resp.code}" }
+                json.decodeFromString<ModSearchResponse>(resp.body?.string() ?: error("Body kosong"))
+            }
+        }
+
+    /**
+     * Unduh file .mrpack modpack TERBARU yang kompatibel (game version + loader)
+     * ke [destDir] (folder modpack inbox instance). Mengembalikan file tujuan.
+     * Isi .mrpack TIDAK diekstrak otomatis di sini (format zip berisi instance
+     * penuh + override) — file disimpan apa adanya agar pengguna bisa
+     * mengekstrak manual; kegagalan kompatibilitas dilaporkan jujur.
+     */
+    suspend fun downloadLatestModpackFile(
+        projectId: String, mcVersion: String, loader: String, destDir: File,
+        onProgress: (Float) -> Unit = {},
+    ): File = withContext(io) {
+        val versions = compatibleVersions(projectId, mcVersion, loader)
+        check(versions.isNotEmpty()) { "Tidak ada versi modpack yang cocok untuk Minecraft $mcVersion + $loader" }
+        val file = versions.first().files.firstOrNull { it.filename.endsWith(".mrpack", true) }
+            ?: versions.first().files.firstOrNull()
+            ?: error("Versi modpack tidak punya file unduhan")
+        downloadTo(file, File(destDir, file.filename), onProgress)
+    }
+
     /** Versi yang cocok dengan game version + loader instance aktif. */
     suspend fun compatibleVersions(projectId: String, mcVersion: String, loader: String): List<ModVersion> =
         withContext(io) {
