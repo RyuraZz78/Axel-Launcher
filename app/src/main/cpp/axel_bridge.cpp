@@ -127,7 +127,7 @@ static int toInt(const std::string &s, int fallback) {
     if (s.empty()) return fallback;
     char *end = nullptr;
     long v = strtol(s.c_str(), &end, 10);
-    if (end == s.c_str() || v <= 0) return fallback;
+    if (end == s.c_str() || v <= 0 || v > 2147483647L) return fallback;
     return (int) v;
 }
 
@@ -250,7 +250,12 @@ static void redirectJvmOutput(const std::string &gameDir) {
 
 static std::string ensurePojavRegistered(JNIEnv *env, const std::string &libDir) {
     std::lock_guard<std::mutex> lk(g_pojavMu);
-    if (g_pojav.attempted) return g_pojav.handle ? "" : g_pojav.error;
+    if (g_pojav.attempted) {
+        if (g_pojav.handle) return "";
+        // Kegagalan sebelumnya tidak boleh mengunci selamanya: beri kesempatan
+        // mencoba lagi setelah pengguna memperbaiki file bridge di disk.
+        g_pojav.attempted = false;
+    }
     g_pojav.attempted = true;
 
     std::string execPath = libDir + "/libpojavexec.so";
@@ -419,16 +424,19 @@ static void loadJreNativeLibs(const std::string &jvmHome, const std::string &jvm
 static void runPojavLaunch(LaunchJob *job) {
     JavaVM *artVm = g_artVm;
     bool attached = false;
-    // Di NDK modern (jni.h), GetEnv & AttachCurrentThread meminta JNIEnv**
-    // (bukan void** seperti di JDK lama) - jadi variabelnya JNIEnv*.
+    // PERHATIAN jni.h NDK asimetris: GetEnv(void**) tapi AttachCurrentThread(JNIEnv**) --
+    // jadi GetEnv harus lewat void* sementara, AttachCurrentThread langsung JNIEnv**.
     JNIEnv *artEnv = nullptr;
-    if (!artVm || artVm->GetEnv(&artEnv, JNI_VERSION_1_6) != JNI_OK || !artEnv) {
+    void *envTmp = nullptr;
+    if (!artVm || artVm->GetEnv(&envTmp, JNI_VERSION_1_6) != JNI_OK || !envTmp) {
         artEnv = nullptr;
         if (!artVm || artVm->AttachCurrentThread(&artEnv, nullptr) != JNI_OK || !artEnv) {
             finishRun("GAGAL: thread game tidak bisa menempel ke ART");
             return;
         }
         attached = true;
+    } else {
+        artEnv = (JNIEnv *) envTmp;
     }
 
     applyEnv(job->envVec);
@@ -488,12 +496,7 @@ static void runPojavLaunch(LaunchJob *job) {
     for (auto &g : splitLines(job->gameArgs)) argvS.push_back(g);
 
     ALOGI("Menjalankan JVM: mainClass=%s, %zu argumen, classpath %zu entri",
-          job->mainClass.c_str(), argvS.size(), std::count(job->classpath.begin(), job->classpath.end(), ':') + 1);
-
-    std::vector<char *> argv;
-    argv.reserve(argvS.size() + 1);
-    for (auto &s : argvS) argv.push_back(const_cast<char *>(s.c_str()));
-    argv.push_back(nullptr);
+          job->mainClass.c_str(), argvS.size(), (size_t) (std::count(job->classpath.begin(), job->classpath.end(), ':') + 1));
 
     jclass strCls = artEnv->FindClass("java/lang/String");
     if (!strCls) {
@@ -638,7 +641,17 @@ static void runDirectLaunch(LaunchJob *job) {
     }
     std::vector<std::string> gargs = splitLines(job->gameArgs);
     jclass strCls = env->FindClass("java/lang/String");
+    if (!strCls) {
+        env->ExceptionClear();
+        finishRun("GAGAL: kelas java/lang/String tidak ditemukan di JVM langsung");
+        return;
+    }
     jobjectArray jargs = env->NewObjectArray((jsize) gargs.size(), strCls, nullptr);
+    if (!jargs) {
+        env->ExceptionClear();
+        finishRun("GAGAL: gagal menyusun argumen mainClass.main");
+        return;
+    }
     for (size_t i = 0; i < gargs.size(); ++i) {
         jstring s = env->NewStringUTF(gargs[i].c_str());
         env->SetObjectArrayElement(jargs, i, s);

@@ -1,6 +1,10 @@
 cmake_minimum_required(VERSION 3.22.1)
 project("axelbridge")
 
+# Standar C++ eksplisit agar tidak bergantung default toolchain NDK.
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
 # Jembatan native Axel: titik masuk JNI untuk menjalankan Minecraft Java
 # di atas JVM Android. Library ini SENGAJA kecil — ia hanya:
 #   1) membuat JVM dari libjvm.so (OpenJDK-Android) bila tersedia,

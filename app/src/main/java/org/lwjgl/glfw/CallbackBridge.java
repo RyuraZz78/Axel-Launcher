@@ -37,6 +37,24 @@ public final class CallbackBridge {
         return sClipboard;
     }
 
+    /**
+     * Diperlukan dlopen libaxelbridge (handSurfaceToLwjgl) saat memilih
+     * kandidat pertama. Disimpan saja; pencarian berikutnya tetap mencoba
+     * kandidat lain bila method ini tidak ada di build lain.
+     */
+    @SuppressWarnings("unused")
+    public static volatile android.view.Surface nativeSurfaceRef = null;
+
+    @SuppressWarnings("unused")
+    public static void setNativeSurface(android.view.Surface surface) {
+        nativeSurfaceRef = surface;
+    }
+
+    @SuppressWarnings("unused")
+    public static void setSurface(android.view.Surface surface) {
+        nativeSurfaceRef = surface;
+    }
+
     /** Dipanggil dari native saat status grab kursor berubah. */
     @SuppressWarnings("unused")
     public static void onGrabStateChanged(boolean grabbing) {

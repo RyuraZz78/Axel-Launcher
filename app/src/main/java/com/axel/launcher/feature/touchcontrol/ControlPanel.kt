@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
  * diteruskan lewat [onThemeChanged] — pemanggil menyimpannya (persist) bila perlu.
  * Pratinjau di panel ini memakai TouchOverlay yang sama persis dengan overlay game.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ControlPanel(
     theme: OverlayTheme,

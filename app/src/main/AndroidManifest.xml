@@ -24,14 +24,8 @@
             </intent-filter>
         </activity>
 
-        <!-- MediaSession service untuk musik (Media3). Dilepas bersih via release(). -->
-        <service
-            android:name="androidx.media3.session.MediaSessionService"
-            android:foregroundServiceType="mediaPlayback"
-            android:exported="false">
-            <intent-filter>
-                <action android:name="androidx.media3.session.MediaSessionService" />
-            </intent-filter>
-        </service>
+        <!-- TIDAK ada <service> MediaSessionService: kelas itu abstrak dan
+             tidak ada subclass di kode. Musik memakai MediaSession in-process
+             (MusicPlayerController), jadi jangan deklarasikan service-nya. -->
     </application>
 </manifest>

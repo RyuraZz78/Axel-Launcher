@@ -45,7 +45,7 @@ class ModrinthClient(
         val req = Request.Builder().url(url).header("User-Agent", userAgent).get().build()
         http.newCall(req).execute().use { resp ->
             check(resp.isSuccessful) { "Modrinth search HTTP ${resp.code}" }
-            json.decodeFromString<ModSearchResponse>(resp.body!!.string()) // respons pencarian kecil: aman
+            json.decodeFromString<ModSearchResponse>(resp.body?.string() ?: error("Body kosong")) // respons pencarian kecil: aman
         }
     }
 
@@ -58,7 +58,7 @@ class ModrinthClient(
             val req = Request.Builder().url(url).header("User-Agent", userAgent).get().build()
             http.newCall(req).execute().use { resp ->
                 check(resp.isSuccessful) { "Modrinth versions HTTP ${resp.code}" }
-                json.decodeFromString<List<ModVersion>>(resp.body!!.string())
+                json.decodeFromString<List<ModVersion>>(resp.body?.string() ?: error("Body kosong"))
             }
         }
 

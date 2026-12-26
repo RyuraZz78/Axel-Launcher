@@ -67,7 +67,10 @@ fun TouchOverlay(
                             .pointerInput(slot) {
                                 detectTapGestures(onTap = {
                                     selectedSlot = slot
+                                    // Tap = tekan + lepas: KEY_DOWN lalu KEY_UP.
+                                    // Tanpa KEY_UP pendamping, tombol di game bisa "nyangkut".
                                     onButton(OverlayFeature.HOTBAR, true)
+                                    onButton(OverlayFeature.HOTBAR, false)
                                 })
                             },
                         contentAlignment = Alignment.Center,
