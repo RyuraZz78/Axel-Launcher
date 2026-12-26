@@ -147,6 +147,22 @@ static std::vector<std::string> listSoFiles(const std::string &dir) {
     return out;
 }
 
+// Daftar subfolder langsung di satu folder (mis. lib/aarch64, lib/arm, lib/amd64).
+static std::vector<std::string> listSubDirs(const std::string &dir) {
+    std::vector<std::string> out;
+    DIR *d = opendir(dir.c_str());
+    if (!d) return out;
+    struct dirent *ent;
+    while ((ent = readdir(d)) != nullptr) {
+        std::string name = ent->d_name;
+        if (name == "." || name == "..") continue;
+        std::string full = dir + "/" + name;
+        if (dirExists(full)) out.push_back(full);
+    }
+    closedir(d);
+    return out;
+}
+
 // ── libpojavexec.so: sidik fungsi yang dipakai ────────────────────────────────
 
 struct PojavLib {
@@ -410,6 +426,13 @@ static void loadJreNativeLibs(const std::string &jvmHome, const std::string &jvm
     for (auto &p : listSoFiles(jvmHome + "/lib")) candidates.push_back(p);
     for (auto &p : listSoFiles(jvmHome + "/lib/server")) candidates.push_back(p);
     for (auto &p : listSoFiles(jvmHome + "/lib/jli")) candidates.push_back(p);
+    // Pojav JRE baru (mis. JRE21): native per-arsitektur di lib/<arch>/,
+    // libjli di lib/<arch>/jli, libjvm di lib/<arch>/server.
+    for (auto &sub : listSubDirs(jvmHome + "/lib")) {
+        for (auto &p : listSoFiles(sub)) candidates.push_back(p);
+        for (auto &p : listSoFiles(sub + "/jli")) candidates.push_back(p);
+        for (auto &p : listSoFiles(sub + "/server")) candidates.push_back(p);
+    }
     for (auto &p : candidates) {
         if (!fileExists(p)) continue;
         void *h = dlopen(p.c_str(), RTLD_LAZY | RTLD_GLOBAL);
@@ -444,7 +467,11 @@ static void runPojavLaunch(LaunchJob *job) {
     // LD_LIBRARY_PATH: <libjvm dir>:<jre>/lib/jli:<jre>/lib:... (dari Kotlin).
     std::string ldPath = getEnvString("LD_LIBRARY_PATH");
     std::string jvmDir = job->jvmHome + "/lib/server";
-    if (!dirExists(jvmDir)) jvmDir = job->jvmHome + "/lib";
+    {
+        size_t slash = job->jvmLib.rfind('/');
+        if (slash != std::string::npos) jvmDir = job->jvmLib.substr(0, slash);
+        else if (!dirExists(jvmDir)) jvmDir = job->jvmHome + "/lib";
+    }
     if (ldPath.empty()) {
         ldPath = job->jvmHome + "/lib/jli:" + job->jvmHome + "/lib:/system/lib64:/vendor/lib64:/vendor/lib64/hw:" + job->libDir;
     }
@@ -687,12 +714,20 @@ static std::string startGame(const std::string &runtimeRoot,
                              const std::vector<std::string> &jvmArgs,
                              const std::vector<std::string> &envVec,
                              jobject surfaceGlobalRef) {
-    // Cari libjvm.so: JRE17 Pojav (lib/server/libjvm.so) atau layout lama (jvm/libjvm.so).
+    // Cari libjvm.so: JRE17 Pojav (lib/server/libjvm.so), Pojav JRE baru
+    // (lib/<arch>/server/libjvm.so: aarch64/arm/amd64), atau layout lama (jvm/libjvm.so).
     std::vector<std::string> candidates = {
         jvmHome + "/lib/server/libjvm.so",
+        jvmHome + "/lib/aarch64/server/libjvm.so",
+        jvmHome + "/lib/arm/server/libjvm.so",
+        jvmHome + "/lib/amd64/server/libjvm.so",
+        jvmHome + "/lib/x86_64/server/libjvm.so",
         jvmHome + "/lib/libjvm.so",
         runtimeRoot + "/jvm/libjvm.so",
         runtimeRoot + "/jre17/lib/server/libjvm.so",
+        runtimeRoot + "/jre21/lib/aarch64/server/libjvm.so",
+        runtimeRoot + "/jre21/lib/arm/server/libjvm.so",
+        runtimeRoot + "/jre21/lib/amd64/server/libjvm.so",
     };
     std::string jvmLib;
     for (auto &c : candidates) {

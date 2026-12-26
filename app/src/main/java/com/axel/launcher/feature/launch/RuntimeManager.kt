@@ -92,7 +92,7 @@ class RuntimeManager(
         val librariesOk = libsDir.listFiles()?.isNotEmpty() == true
         // Runtime Pojav: JRE17 (.tar.xz resmi) di runtime/jre17, LWJGL di runtime/lwjgl-bridge.
         // Jalur lama runtime/jvm (berisi file .so) tetap diakui demi kompatibilitas impor sebelumnya.
-        val pojavJreOk = pojavInstaller?.isJreInstalled() == true
+        val pojavJreOk = pojavInstaller?.isJreInstalled() == true || pojavInstaller?.isJre21Installed() == true
         val jvmDir = File(runtimeRoot, "jvm")
         val legacyJvmOk = jvmDir.listFiles()?.any { it.name.endsWith(".so") } == true
         // Bridge yang dianggap siap untuk benar-benar bermain adalah bridge Pojav
@@ -271,14 +271,32 @@ class RuntimeManager(
         if (loaderMainClass != null) mainClass = loaderMainClass!!
 
                 // JVM home: JRE17 Pojav bila ada; kalau tidak, layout lama runtime/jvm.
+        val requiredJava = detail?.javaVersion?.majorVersion ?: 17
+        fun findJvmIn(dir: File): String? {
+            val cands = listOf(
+                File(dir, "lib/server/libjvm.so"),
+                File(dir, "lib/aarch64/server/libjvm.so"),
+                File(dir, "lib/arm/server/libjvm.so"),
+                File(dir, "lib/amd64/server/libjvm.so"),
+                File(dir, "lib/x86_64/server/libjvm.so"),
+                File(dir, "lib/libjvm.so"),
+                File(dir, "libjvm.so"),
+            )
+            cands.firstOrNull { it.exists() && it.length() > 0 }?.let { return it.absolutePath }
+            return dir.walkTopDown().firstOrNull { it.isFile && it.name == "libjvm.so" && it.length() > 0 }?.absolutePath
+        }
+        val jre17Home = File(runtimeRoot, "jre17")
+        val jre21Home = File(runtimeRoot, "jre21")
+        val jre17Lib = findJvmIn(jre17Home)
+        val jre21Lib = findJvmIn(jre21Home)
         val jvmHome = when {
-            File(runtimeRoot, "jre17/lib/server/libjvm.so").exists() -> File(runtimeRoot, "jre17")
-            File(runtimeRoot, "jre17").exists() -> File(runtimeRoot, "jre17")
+            requiredJava >= 21 && jre21Lib != null -> jre21Home
+            jre17Lib != null -> jre17Home
+            jre21Lib != null -> jre21Home
             else -> File(runtimeRoot, "jvm")
         }
-        val requiredJava = detail?.javaVersion?.majorVersion
-        if (requiredJava != null && requiredJava > 17) {
-            warnings += "Versi ini ditulis untuk Java $requiredJava, sedangkan JRE Pojav yang terpasang JRE17 — kemungkinan gagal dimuat (disarankan MC 1.20.4 atau lebih lama)."
+        if (requiredJava > 17 && jre21Lib == null) {
+            warnings += "Versi ini butuh Java $requiredJava tetapi JRE21 belum terpasang — kemungkinan gagal dimuat."
         }
         if (installer?.isPojavBridgeInstalled() != true) {
             warnings += "Bridge Pojav belum lengkap — impor APK PojavLauncher resmi di tab Mainkan (libpojavexec.so + libgl4es_114.so + lwjgl-glfw-classes.jar)."
@@ -295,23 +313,34 @@ class RuntimeManager(
         val sysLib = if (Build.SUPPORTED_64_BIT_ABIS.isNotEmpty()) "lib64" else "lib"
         // Sama dengan JREUtils.relocateLibPath + initJavaRuntime milik Pojav:
         // lib/jli dan lib JRE, library sistem, lalu folder native Pojav (lwjgl-bridge).
+        val archLib = (jre21Lib ?: jre17Lib)?.let { File(it).parentFile?.absolutePath }
+        val hostArch = when (android.os.Build.SUPPORTED_ABIS.firstOrNull()) {
+            "arm64-v8a" -> "aarch64"; "armeabi-v7a", "armeabi" -> "arm"; "x86_64" -> "amd64"; else -> "ia32"
+        }
         val ldLibraryPath = listOf(
             "${jvmHome.absolutePath}/lib/jli",
             "${jvmHome.absolutePath}/lib",
             "${jvmHome.absolutePath}/lib/server",
+            "${jvmHome.absolutePath}/lib/$hostArch/jli",
+            "${jvmHome.absolutePath}/lib/$hostArch",
+            "${jvmHome.absolutePath}/lib/$hostArch/server",
+            archLib,
             "/system/$sysLib",
             "/vendor/$sysLib",
             "/vendor/$sysLib/hw",
             lwjglDir.absolutePath,
-        ).joinToString(":")
+).joinToString(":")
 
         // -Djava.library.path: folder native Pojav + lib JRE + folder game.
         val libPath = listOf(
             lwjglDir.absolutePath,
             File(jvmHome, "lib").absolutePath,
             File(jvmHome, "lib/server").absolutePath,
+            File(jvmHome, "lib/$hostArch").absolutePath,
+            File(jvmHome, "lib/$hostArch/server").absolutePath,
+            archLib,
             gameDir.absolutePath,
-        ).joinToString(":")
+).joinToString(":")
 
         // Opsi JVM dari AOE: hanya opsi yang benar-benar opsi ('-'), bukan argumen
         // game (mis. "--gameDir", nilainya) yang ikut tersimpan di profile.jvmArgs.

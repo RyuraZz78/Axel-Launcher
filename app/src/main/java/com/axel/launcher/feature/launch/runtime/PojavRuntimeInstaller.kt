@@ -109,7 +109,90 @@ class PojavRuntimeInstaller(
     }
 
     val jreDir: File get() = File(runtimeRoot, "jre17")
+    val jre21Dir: File get() = File(runtimeRoot, "jre21")
+    val jre21Marker: File get() = File(jre21Dir, ".axel-jre21-installed")
     val lwjglDir: File get() = File(runtimeRoot, "lwjgl-bridge")
+
+    /** True bila bridge + JRE21 bawaan (dari APK Pojav di assets/) perlu diinstall. */
+    fun bundledRuntimeMarker(): File = File(runtimeRoot, ".bundled-pojav-v1")
+
+    /**
+     * Pasang runtime bawaan dari assets/pojav-runtime/ (hasil ekstrak
+     * PojavLauncher.apk resmi "gladiolus" yang diberikan pengguna):
+     * bridge arm64-v8a + lwjgl-glfw-classes.jar + JRE21 (universal + bin-arm64).
+     * Hanya dijalankan bila marker belum ada. Streaming per file.
+     * Mengembalikan jumlah file yang dipasang (0 bila sudah terpasang).
+     */
+    suspend fun installBundledRuntime(context: Context): Int = withContext(io) {
+        val marker = bundledRuntimeMarker()
+        if (marker.exists()) return@withContext 0
+        val assets = context.applicationContext.assets
+        var count = 0
+        fun copyAsset(assetPath: String, dest: File) {
+            assets.open(assetPath).buffered(64 * 1024).use { input ->
+                dest.parentFile?.mkdirs()
+                FileOutputStream(dest).use { out ->
+                    val buf = ByteArray(64 * 1024)
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        out.write(buf, 0, n)
+                    }
+                }
+            }
+            count++
+            dest.setExecutable(true, false)
+        }
+        // Runtime bawaan hanya berisi binari arm64-v8a; perangkat ABI lain
+        // memakai jalur unduh otomatis (APK Pojav penuh untuk semua ABI).
+        if (Build.SUPPORTED_ABIS.none { it == "arm64-v8a" }) return@withContext 0
+        val abi = "arm64-v8a"
+        try {
+            val soNames = assets.list("pojav-runtime/lib/$abi") ?: emptyArray()
+            for (name in soNames) {
+                copyAsset("pojav-runtime/lib/$abi/$name", File(lwjglDir, name))
+            }
+            copyAsset("pojav-runtime/jars/lwjgl-glfw-classes.jar", lwjglClassesJar())
+            // JRE21: universal dulu, lalu bin-arm64 di atasnya (native per-ABI).
+            val uniTmp = File(runtimeRoot, "jre21/universal.tar.xz.tmp").apply { parentFile?.mkdirs() }
+            assets.open("pojav-runtime/jre21/universal.tar.xz").buffered(64 * 1024).use { inp ->
+                FileOutputStream(uniTmp).use { out -> inp.copyTo(out, 64 * 1024) }
+            }
+            extractTarXz(uniTmp, jre21Dir); uniTmp.delete()
+            val binTmp = File(runtimeRoot, "jre21/bin.tar.xz.tmp").apply { parentFile?.mkdirs() }
+            assets.open("pojav-runtime/jre21/bin-arm64.tar.xz").buffered(64 * 1024).use { inp ->
+                FileOutputStream(binTmp).use { out -> inp.copyTo(out, 64 * 1024) }
+            }
+            extractTarXz(binTmp, jre21Dir); binTmp.delete()
+        } catch (e: Exception) {
+            Log.w("AxelPojav", "installBundledRuntime gagal: $e")
+            // Jangan tulis marker: percobaan berikutnya (autoPrepare / unduh manual) masih bisa.
+            if (isPojavBridgeInstalled() && isJre21Installed()) {
+                marker.writeText("partial:" + System.currentTimeMillis())
+                return@withContext count
+            }
+            throw e
+        }
+        marker.parentFile?.mkdirs()
+        marker.writeText("ok:" + System.currentTimeMillis())
+        count
+    }
+
+    /** JRE21 terpasang? Layout Pojav: lib/<arch>/server/libjvm.so (mis. aarch64). */
+    fun isJre21Installed(): Boolean {
+        if (!jre21Dir.exists()) return false
+        val arch = when (archForDevice()) {
+            "arm64" -> "aarch64"; "arm" -> "arm"; "x86_64" -> "amd64"; else -> "ia32"
+        }
+        val c = listOf(
+            File(jre21Dir, "lib/$arch/server/libjvm.so"),
+            File(jre21Dir, "lib/server/libjvm.so"),
+            File(jre21Dir, "lib/libjvm.so"),
+            File(jre21Dir, "libjvm.so"),
+        )
+        if (c.any { it.exists() && it.length() > 0 }) return true
+        return jre21Dir.walkTopDown().any { it.isFile && it.name == "libjvm.so" && it.length() > 0 }
+    }
 
     /** JRE terpasang & berisi libjvm.so? (struktur tar.xz Pojav: lib/server/libjvm.so) */
     fun isJreInstalled(): Boolean {
@@ -121,7 +204,9 @@ class PojavRuntimeInstaller(
         )
         if (candidates.any { it.exists() && it.length() > 0 }) return true
         // Fallback: libjvm.so di kedalaman mana pun di bawah folder JRE terpilih.
-        return jreDir.walkTopDown().any { it.isFile && it.name == "libjvm.so" && it.length() > 0 }
+        if (jreDir.walkTopDown().any { it.isFile && it.name == "libjvm.so" && it.length() > 0 }) return true
+        // Accept a bundled JRE21 as a working JVM too.
+        return isJre21Installed()
     }
 
     /** Jumlah file .so LWJGL bridge yang terpasang. */

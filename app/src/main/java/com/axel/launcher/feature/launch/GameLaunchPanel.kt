@@ -148,11 +148,19 @@ fun GameLaunchPanel(
         importing = true
         scope.launch {
             try {
+                // 1) Runtime bawaan dari assets/ dulu (offline, tanpa unduh).
+                runCatching { inst.installBundledRuntime(context) }
+                    .onSuccess { n -> if (n > 0) message = "Runtime bawaan terpasang (" + n + " file). Memeriksa status…" }
+                    .onFailure { e -> message = "Runtime bawaan belum bisa dipasang: " + (e.message ?: "error") + ". Melanjutkan unduhan otomatis." }
+                var stB = runtimeManager.status(instance?.minecraftVersion ?: "")
+                status = stB
+                if (stB.playable) { showGame = true; consumedAutoPlay = true; onAutoPlayConsumed(); return@launch }
+                // 2) JRE17 bila belum ada JVM sama sekali.
                 val st0 = status
                 if (st0 != null && !st0.androidJvmPresent) {
                     message = "Menyiapkan permainan… mengunduh JRE17 Pojav."
                     runCatching { inst.downloadAndInstallJre { p -> jreProgress = p } }
-                        .onFailure { e -> message = "Gagal mengunduh JRE17 Pojav: ${e.message}. Coba lagi dengan tombol di bawah." }
+                        .onFailure { e -> message = "Gagal mengunduh JRE17 Pojav: " + (e.message ?: "error") + ". Coba lagi dengan tombol di bawah." }
                     jreProgress = null
                 }
                 val st1 = runtimeManager.status(instance?.minecraftVersion ?: "")
@@ -160,14 +168,14 @@ fun GameLaunchPanel(
                 if (!st1.lwjglBridgePresent) {
                     message = "Menyiapkan permainan… mengunduh bridge Pojav dari GitHub resmi."
                     runCatching { inst.downloadAndInstallPojavBridge { p -> bridgeProgress = p } }
-                        .onFailure { e -> message = "Gagal mengunduh bridge Pojav: ${e.message}. Coba lagi dengan tombol di bawah." }
+                        .onFailure { e -> message = "Gagal mengunduh bridge Pojav: " + (e.message ?: "error") + ". Coba lagi dengan tombol di bawah." }
                     bridgeProgress = null
                 }
                 val st2 = runtimeManager.status(instance?.minecraftVersion ?: "")
                 status = st2
                 message = when {
                     st2.playable -> "Semua siap — membuka game…"
-                    st2.androidJvmPresent && st2.lwjglBridgePresent -> "Runtime terpasang, tetapi JNI belum termuat: ${st2.missing().joinToString(", ")}"
+                    st2.androidJvmPresent && st2.lwjglBridgePresent -> "Runtime terpasang, tetapi JNI belum termuat: " + st2.missing().joinToString(", ")
                     else -> "Masih kurang: " + st2.missing().joinToString(", ")
                 }
                 if (st2.playable) { showGame = true; consumedAutoPlay = true; onAutoPlayConsumed() }
@@ -177,7 +185,6 @@ fun GameLaunchPanel(
             }
         }
     }
-
     fun downloadJre() {
         val inst = installer ?: run { message = "Installer runtime tidak tersedia."; return }
         importing = true
