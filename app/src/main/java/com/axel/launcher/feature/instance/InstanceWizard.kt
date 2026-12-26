@@ -13,8 +13,10 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.axel.launcher.core.memory.MemoryGuard
 import com.axel.launcher.feature.launch.ModLoaderClient
 import com.axel.launcher.feature.modrinth.ModSearchHit
 import com.axel.launcher.feature.modrinth.ModrinthClient
@@ -41,6 +43,7 @@ fun CreateInstanceWizard(
     modifier: Modifier = Modifier,
 ) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     var step by remember { mutableIntStateOf(0) }
     var versions by remember { mutableStateOf<List<MojangVersionEntry>>(emptyList()) }
     var loadingVersions by remember { mutableStateOf(false) }
@@ -54,9 +57,6 @@ fun CreateInstanceWizard(
     var loaderError by remember { mutableStateOf<String?>(null) }
     var loaderVersionSelected by remember { mutableStateOf<String?>(null) }
     var name by remember { mutableStateOf("") }
-    var ramMb by remember { mutableStateOf("1024") }
-    var resW by remember { mutableStateOf("1280") }
-    var resH by remember { mutableStateOf("720") }
     var phase by remember { mutableStateOf("") }
     var progress by remember { mutableStateOf(-1f) }
     var job by remember { mutableStateOf<Job?>(null) }
@@ -116,11 +116,11 @@ fun CreateInstanceWizard(
             var inst: Instance? = created
             try {
                 if (inst == null) {
-                    val ram = ramMb.toIntOrNull()?.coerceIn(256, 16384) ?: 1024
+                    // RAM dipilih otomatis dari kapasitas perangkat (tidak diatur di popup ini).
+                    val ram = MemoryGuard.recommendedHeapMb(MemoryGuard.inspect(context))
                     inst = repo.create(Instance(id = "", name = name.ifBlank { mc.id + " " + loaderChoice.name },
                         minecraftVersion = mc.id, loader = loaderChoice, loaderVersion = loaderVer,
-                        allocatedRamMb = ram, status = InstanceStatus.MENGUNDUH,
-                        resolutionWidth = resW.toIntOrNull() ?: 1280, resolutionHeight = resH.toIntOrNull() ?: 720))
+                        allocatedRamMb = ram, status = InstanceStatus.MENGUNDUH))
                     withContext(Dispatchers.IO) { repo.ensureIsolationDirs(inst!!.id) }
                     created = inst
                 }
@@ -331,12 +331,7 @@ fun CreateInstanceWizard(
                 OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Nama instance") },
                     placeholder = { Text("mis. Fabric 1.21.4") }, singleLine = true)
                 Spacer(Modifier.height(5.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OutlinedTextField(ramMb, { ramMb = it.filter(Char::isDigit).take(5) }, Modifier.weight(1f), label = { Text("RAM (MB)") }, singleLine = true)
-                    OutlinedTextField(resW, { resW = it.filter(Char::isDigit).take(4) }, Modifier.weight(1f), label = { Text("Lebar") }, singleLine = true)
-                    OutlinedTextField(resH, { resH = it.filter(Char::isDigit).take(4) }, Modifier.weight(1f), label = { Text("Tinggi") }, singleLine = true)
-                }
-                Text("RAM divalidasi terhadap perangkat. MC ≥ 1.20.5 butuh Java 21 — JRE terpasang adalah JRE17.",
+                Text("RAM menyesuaikan perangkat otomatis. Resolusi game, batas FPS, dan renderer diatur di Setting.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(8.dp))
 

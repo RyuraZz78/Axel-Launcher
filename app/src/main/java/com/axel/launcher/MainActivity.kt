@@ -14,6 +14,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -42,6 +43,7 @@ import com.axel.launcher.core.theme.BackgroundPaletteReader
 import com.axel.launcher.core.theme.DynamicColorExtractor
 import com.axel.launcher.core.theme.ExtractedPalette
 import com.axel.launcher.feature.about.AboutPanel
+import com.axel.launcher.feature.account.AccountSkinLoader
 import com.axel.launcher.feature.background.BackgroundSource
 import com.axel.launcher.feature.background.DynamicBackground
 import com.axel.launcher.feature.instance.InstanceViewModel
@@ -295,7 +297,7 @@ private fun AxelAppRoot(app: AxelApplication) {
                         PlayerSkin(playerName)
                         Spacer(Modifier.height(10.dp))
                         Text(playerName, style = MaterialTheme.typography.titleMedium)
-                        Text("Offline Account", style = MaterialTheme.typography.bodySmall,
+                        Text("Offline Account · skin akun", style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Spacer(Modifier.height(8.dp))
                         Text("${state.instances.size} instance", style = MaterialTheme.typography.bodySmall)
@@ -350,24 +352,9 @@ private fun AxelAppRoot(app: AxelApplication) {
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.weight(1f),
                         )
-                        // Tombol Setting di kanan atas (menggantikan tab Setting di sidebar).
-                        Box(
-                            Modifier.size(40.dp).clip(RoundedCornerShape(12.dp))
-                                .background(
-                                    if (tab == MainTab.SETTINGS) MaterialTheme.colorScheme.primaryContainer
-                                    else MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)
-                                )
-                                .border(
-                                    1.5.dp,
-                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.6f),
-                                    RoundedCornerShape(12.dp),
-                                )
-                                .clickable {
-                                    tab = if (tab == MainTab.SETTINGS) MainTab.INSTANCE else MainTab.SETTINGS
-                                },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            RailIcon(MainTab.SETTINGS, active = tab == MainTab.SETTINGS)
+                        // Tombol Setting di kanan atas (respons langsung, area sentuh 48dp).
+                        SettingsGearButton(active = tab == MainTab.SETTINGS) {
+                            tab = if (tab == MainTab.SETTINGS) MainTab.INSTANCE else MainTab.SETTINGS
                         }
                     }
                     Spacer(Modifier.height(10.dp))
@@ -459,7 +446,7 @@ private fun AxelAppRoot(app: AxelApplication) {
                 title = { Text("Login (Offline)") },
                 text = {
                     Column {
-                        Text("Nama ini dipakai sebagai nama player & avatar. Tidak ada server/online account di versi ini.")
+                        Text("Nama ini dipakai sebagai nama player & avatar. Skin diambil otomatis dari skin publik akun Minecraft dengan nama ini (butuh internet); bila tidak ditemukan atau belum login, avatar memakai skin Steve.")
                         Spacer(Modifier.height(10.dp))
                         OutlinedTextField(
                             value = draft, onValueChange = { draft = it.take(24) },
@@ -481,69 +468,138 @@ private fun AxelAppRoot(app: AxelApplication) {
     }
 }
 
-private data class McBox(
-    val minX: Float, val minY: Float, val minZ: Float,
-    val maxX: Float, val maxY: Float, val maxZ: Float,
-    val colorFront: Color, val colorBack: Color,
-    val colorLeft: Color, val colorRight: Color,
-    val colorTop: Color, val colorBottom: Color,
-)
-
-/** Satu wajah kubus model 3D: empat sudut dalam koordinat model + warnanya. */
-private data class McFace(
-    val a: McVec, val b: McVec, val c: McVec, val d: McVec, val color: Color, val depth: Float,
-)
-
 private data class McVec(val x: Float, val y: Float, val z: Float)
 
-private fun mcShade(c: Color, f: Float): Color = Color(
-    red = (c.red * f).coerceIn(0f, 1f),
-    green = (c.green * f).coerceIn(0f, 1f),
-    blue = (c.blue * f).coerceIn(0f, 1f),
-    alpha = 1f,
+private operator fun McVec.plus(o: McVec) = McVec(x + o.x, y + o.y, z + o.z)
+private operator fun McVec.minus(o: McVec) = McVec(x - o.x, y - o.y, z - o.z)
+private operator fun McVec.times(s: Float) = McVec(x * s, y * s, z * s)
+
+/** Wajah kubus model pemain (tekstur mengikuti format skin 64x64 Minecraft). */
+private enum class SkinFace { FRONT, BACK, RIGHT, LEFT, TOP, BOTTOM }
+
+/** Bagian tubuh: menentukan letak tekstur di lembar skin. */
+private enum class SkinPart { HEAD, BODY, ARM_R, ARM_L, LEG_R, LEG_L }
+
+private data class SkinBox(
+    val x0: Float, val y0: Float, val z0: Float,
+    val x1: Float, val y1: Float, val z1: Float,
+    val part: SkinPart,
+)
+
+private data class VisibleSkinFace(val rect: IntArray, val corners: Array<McVec>, val depth: Float)
+
+/** Kotak [tx, ty, tw, th] di lembar skin 64x64 untuk tiap wajah. */
+private fun skinTexRect(part: SkinPart, face: SkinFace): IntArray = when (part) {
+    SkinPart.HEAD -> when (face) {
+        SkinFace.FRONT -> intArrayOf(8, 8, 8, 8)
+        SkinFace.BACK -> intArrayOf(24, 8, 8, 8)
+        SkinFace.RIGHT -> intArrayOf(0, 8, 8, 8)
+        SkinFace.LEFT -> intArrayOf(16, 8, 8, 8)
+        SkinFace.TOP -> intArrayOf(8, 0, 8, 8)
+        SkinFace.BOTTOM -> intArrayOf(16, 0, 8, 8)
+    }
+    SkinPart.BODY -> when (face) {
+        SkinFace.FRONT -> intArrayOf(20, 20, 8, 12)
+        SkinFace.BACK -> intArrayOf(32, 20, 8, 12)
+        SkinFace.RIGHT -> intArrayOf(16, 20, 4, 12)
+        SkinFace.LEFT -> intArrayOf(28, 20, 4, 12)
+        SkinFace.TOP -> intArrayOf(20, 16, 8, 4)
+        SkinFace.BOTTOM -> intArrayOf(28, 16, 8, 4)
+    }
+    SkinPart.ARM_R -> when (face) {
+        SkinFace.FRONT -> intArrayOf(44, 20, 4, 12)
+        SkinFace.BACK -> intArrayOf(52, 20, 4, 12)
+        SkinFace.RIGHT -> intArrayOf(40, 20, 4, 12)
+        SkinFace.LEFT -> intArrayOf(48, 20, 4, 12)
+        SkinFace.TOP -> intArrayOf(44, 16, 4, 4)
+        SkinFace.BOTTOM -> intArrayOf(48, 16, 4, 4)
+    }
+    SkinPart.ARM_L -> when (face) {
+        SkinFace.FRONT -> intArrayOf(36, 52, 4, 12)
+        SkinFace.BACK -> intArrayOf(44, 52, 4, 12)
+        SkinFace.RIGHT -> intArrayOf(32, 52, 4, 12)
+        SkinFace.LEFT -> intArrayOf(40, 52, 4, 12)
+        SkinFace.TOP -> intArrayOf(36, 48, 4, 4)
+        SkinFace.BOTTOM -> intArrayOf(40, 48, 4, 4)
+    }
+    SkinPart.LEG_R -> when (face) {
+        SkinFace.FRONT -> intArrayOf(4, 20, 4, 12)
+        SkinFace.BACK -> intArrayOf(12, 20, 4, 12)
+        SkinFace.RIGHT -> intArrayOf(0, 20, 4, 12)
+        SkinFace.LEFT -> intArrayOf(8, 20, 4, 12)
+        SkinFace.TOP -> intArrayOf(4, 16, 4, 4)
+        SkinFace.BOTTOM -> intArrayOf(8, 16, 4, 4)
+    }
+    SkinPart.LEG_L -> when (face) {
+        SkinFace.FRONT -> intArrayOf(20, 52, 4, 12)
+        SkinFace.BACK -> intArrayOf(28, 52, 4, 12)
+        SkinFace.RIGHT -> intArrayOf(16, 52, 4, 12)
+        SkinFace.LEFT -> intArrayOf(24, 52, 4, 12)
+        SkinFace.TOP -> intArrayOf(20, 48, 4, 4)
+        SkinFace.BOTTOM -> intArrayOf(24, 48, 4, 4)
+    }
+}
+
+/** Normal keluar tiap wajah (+z mendekati kamera). */
+private fun skinFaceNormal(face: SkinFace): McVec = when (face) {
+    SkinFace.FRONT -> McVec(0f, 0f, -1f)
+    SkinFace.BACK -> McVec(0f, 0f, 1f)
+    SkinFace.RIGHT -> McVec(1f, 0f, 0f)
+    SkinFace.LEFT -> McVec(-1f, 0f, 0f)
+    SkinFace.TOP -> McVec(0f, -1f, 0f)
+    SkinFace.BOTTOM -> McVec(0f, 1f, 0f)
+}
+
+/** Sudut wajah [kiri-atas, kanan-atas, kanan-bawah, kiri-bawah] dilihat dari luar kotak. */
+private fun skinFaceCorners(b: SkinBox, face: SkinFace): Array<McVec> = when (face) {
+    SkinFace.FRONT -> arrayOf(McVec(b.x1, b.y0, b.z0), McVec(b.x0, b.y0, b.z0), McVec(b.x0, b.y1, b.z0), McVec(b.x1, b.y1, b.z0))
+    SkinFace.BACK -> arrayOf(McVec(b.x0, b.y0, b.z1), McVec(b.x1, b.y0, b.z1), McVec(b.x1, b.y1, b.z1), McVec(b.x0, b.y1, b.z1))
+    SkinFace.RIGHT -> arrayOf(McVec(b.x1, b.y0, b.z1), McVec(b.x1, b.y0, b.z0), McVec(b.x1, b.y1, b.z0), McVec(b.x1, b.y1, b.z1))
+    SkinFace.LEFT -> arrayOf(McVec(b.x0, b.y0, b.z0), McVec(b.x0, b.y0, b.z1), McVec(b.x0, b.y1, b.z1), McVec(b.x0, b.y1, b.z0))
+    SkinFace.TOP -> arrayOf(McVec(b.x0, b.y0, b.z0), McVec(b.x1, b.y0, b.z0), McVec(b.x1, b.y0, b.z1), McVec(b.x0, b.y0, b.z1))
+    SkinFace.BOTTOM -> arrayOf(McVec(b.x0, b.y1, b.z1), McVec(b.x1, b.y1, b.z1), McVec(b.x1, b.y1, b.z0), McVec(b.x0, b.y1, b.z0))
+}
+
+/** Kotak tubuh model pemain asli (satuan piksel): kepala 8x8x8, badan 8x12x4, lengan/kaki 4x12x4. */
+private val steveBoxes = listOf(
+    SkinBox(4f, 0f, -2f, 12f, 8f, 6f, SkinPart.HEAD),
+    SkinBox(4f, 8f, 0f, 12f, 20f, 4f, SkinPart.BODY),
+    SkinBox(12f, 8f, 0f, 16f, 20f, 4f, SkinPart.ARM_R),
+    SkinBox(0f, 8f, 0f, 4f, 20f, 4f, SkinPart.ARM_L),
+    SkinBox(8f, 20f, 0f, 12f, 32f, 4f, SkinPart.LEG_R),
+    SkinBox(4f, 20f, 0f, 8f, 32f, 4f, SkinPart.LEG_L),
 )
 
 /**
- * Model pemain Minecraft 3D yang bisa DIPUTAR dengan digeser.
+ * Avatar pemain 3D basic bertekstur skin Minecraft (format 64x64).
  *
- * Kotak model asli (satuan piksel): kepala 8x8x8, badan 8x12x4, lengan/kaki
- * 4x12x4, total tinggi 32. Kamera menghadap wajah depan model (z minimum)
- * sehingga wajah langsung terlihat. Geser horizontal memutar yaw (ke kanan =
- * berputar ke kanan, tidak terbalik), geser vertikal memutar pitch terbatas.
- * Semua wajah diurutkan painter algorithm berdasarkan kedalaman kamera;
- * detail piksel (wajah, lengan, sepatu, rambut) digambar sedikit di depan
- * permukaannya agar tidak tertutup wajah kotak (bebas z-fighting).
+ * Kotak model asli: kepala 8x8x8, badan 8x12x4, lengan/kaki 4x12x4. Tiap wajah
+ * kotak memakai potongan lembar skin yang benar (front/back/sisi/atas/bawah),
+ * wajah belakang dibuang (backface culling) dan wajah terlihat diurutkan jauh →
+ * dekat. Skin diambil dari akun bernama [playerName]; bila belum login / nama
+ * default / gagal mengambil, dipakai skin Steve.
  */
 @Composable
 private fun PlayerSkin(playerName: String) {
-    // Sudut awal: 3/4 menghadap depan (yaw = pi - 0.52).
+    val context = LocalContext.current
+    val steve = remember { AccountSkinLoader.defaultSteve(context) }
+    var skinBmp by remember { mutableStateOf<android.graphics.Bitmap?>(steve) }
+    LaunchedEffect(playerName) {
+        val loaded = AccountSkinLoader.load(context, playerName)
+        if (loaded != null) skinBmp = loaded
+    }
+    val skinPixels: IntArray? = remember(skinBmp) {
+        skinBmp?.let { bmp ->
+            runCatching {
+                val arr = IntArray(64 * 64)
+                bmp.getPixels(arr, 0, 64, 0, 0, 64, 64)
+                arr
+            }.getOrNull()
+        }
+    }
+
     var yaw by remember { mutableFloatStateOf(3.14159f - 0.52f) }
     var pitch by remember { mutableFloatStateOf(0.12f) }
-
-    val skin = Color(0xFFB47A4F)
-    val hair = Color(0xFF3B2214)
-    val shirt = Color(0xFF00AAAA)
-    val pants = Color(0xFF4040C8)
-    val shoes = Color(0xFF686868)
-
-    fun box(
-        minX: Float, minY: Float, minZ: Float, maxX: Float, maxY: Float, maxZ: Float,
-        front: Color, sideL: Color, sideR: Color, top: Color, back: Color,
-    ) = McBox(
-        minX, minY, minZ, maxX, maxY, maxZ,
-        front, back,
-        mcShade(sideL, 0.82f), mcShade(sideR, 0.82f),
-        mcShade(top, 1.14f), mcShade(front, 0.55f),
-    )
-
-    val boxes = listOf(
-        box(4f, 0f, -2f, 12f, 8f, 6f, skin, skin, skin, skin, skin),
-        box(4f, 8f, 0f, 12f, 20f, 4f, shirt, shirt, shirt, shirt, shirt),
-        box(0f, 8f, 0f, 4f, 20f, 4f, shirt, shirt, shirt, shirt, skin),
-        box(12f, 8f, 0f, 16f, 20f, 4f, shirt, shirt, shirt, shirt, skin),
-        box(4f, 20f, 0f, 8f, 32f, 4f, pants, pants, pants, pants, pants),
-        box(8f, 20f, 0f, 12f, 32f, 4f, pants, pants, pants, pants, pants),
-    )
 
     Box(
         Modifier.size(width = 112.dp, height = 168.dp)
@@ -551,8 +607,7 @@ private fun PlayerSkin(playerName: String) {
                 detectDragGestures(
                     onDrag = { change, dragAmount ->
                         change.consume()
-                        // Invert dari versi lama: geser kanan = putar kanan,
-                        // geser bawah = menunduk ke bawah.
+                        // Geser kanan = putar kanan, geser bawah = menunduk.
                         yaw += dragAmount.x * 0.010f
                         pitch = (pitch - dragAmount.y * 0.006f).coerceIn(-0.45f, 0.55f)
                     },
@@ -561,80 +616,71 @@ private fun PlayerSkin(playerName: String) {
         contentAlignment = Alignment.Center,
     ) {
         Canvas(Modifier.fillMaxSize()) {
+            val px = skinPixels ?: IntArray(64 * 64) { 0xFFB4846C.toInt() }
             val cx = size.width / 2f
             val cy = size.height / 2f - 6.dp.toPx()
-            // Skala muat: tinggi model 32 + ruang rotasi pitch, lebar 16 + ruang yaw.
             val u = minOf(size.width / 18f, size.height / 37f)
             val cosY = kotlin.math.cos(yaw); val sinY = kotlin.math.sin(yaw)
             val cosX = kotlin.math.cos(pitch); val sinX = kotlin.math.sin(pitch)
-            fun rot(v: McVec): McVec {
-                val dx = v.x - 8f; val dy = v.y - 16f; val dz = v.z - 2f
-                val x1 = dx * cosY + dz * sinY
-                val z1 = -dx * sinY + dz * cosY
-                val y2 = dy * cosX - z1 * sinX
-                val z2 = dy * sinX + z1 * cosX
+            fun rotVec(x: Float, y: Float, z: Float): McVec {
+                val x1 = x * cosY + z * sinY
+                val z1 = -x * sinY + z * cosY
+                val y2 = y * cosX - z1 * sinX
+                val z2 = y * sinX + z1 * cosX
                 return McVec(x1, y2, z2)
             }
-            fun proj(v: McVec): androidx.compose.ui.geometry.Offset {
-                val r = rot(v)
+            fun rotPoint(v: McVec): McVec = rotVec(v.x - 8f, v.y - 16f, v.z - 2f)
+            fun project(v: McVec): androidx.compose.ui.geometry.Offset {
+                val r = rotPoint(v)
                 return androidx.compose.ui.geometry.Offset(cx + r.x * u, cy + r.y * u)
             }
-            val faces = mutableListOf<McFace>()
-            fun quadFace(a: McVec, b: McVec, c: McVec, d: McVec, color: Color) {
-                val ra = rot(a); val rb = rot(b); val rc = rot(c); val rd = rot(d)
-                val depth = (ra.z + rb.z + rc.z + rd.z) / 4f
-                faces.add(McFace(a, b, c, d, color, depth))
-            }
-            fun drawBox(b: McBox) {
-                quadFace(McVec(b.maxX, b.minY, b.maxZ), McVec(b.minX, b.minY, b.maxZ), McVec(b.minX, b.maxY, b.maxZ), McVec(b.maxX, b.maxY, b.maxZ), b.colorBack)
-                quadFace(McVec(b.minX, b.minY, b.minZ), McVec(b.maxX, b.minY, b.minZ), McVec(b.maxX, b.maxY, b.minZ), McVec(b.minX, b.maxY, b.minZ), b.colorFront)
-                quadFace(McVec(b.minX, b.minY, b.maxZ), McVec(b.minX, b.minY, b.minZ), McVec(b.minX, b.maxY, b.minZ), McVec(b.minX, b.maxY, b.maxZ), b.colorLeft)
-                quadFace(McVec(b.maxX, b.minY, b.minZ), McVec(b.maxX, b.minY, b.maxZ), McVec(b.maxX, b.maxY, b.maxZ), McVec(b.maxX, b.maxY, b.minZ), b.colorRight)
-                quadFace(McVec(b.minX, b.minY, b.minZ), McVec(b.maxX, b.minY, b.minZ), McVec(b.maxX, b.minY, b.maxZ), McVec(b.minX, b.minY, b.maxZ), b.colorTop)
-                quadFace(McVec(b.minX, b.maxY, b.maxZ), McVec(b.maxX, b.maxY, b.maxZ), McVec(b.maxX, b.maxY, b.minZ), McVec(b.minX, b.maxY, b.minZ), b.colorBottom)
-            }
 
-            // Detail piksel digambar sedikit keluar dari permukaan (epsilon 0.06)
-            // agar tidak z-fighting dengan wajah kotaknya.
-            fun pxFront(x: Float, y: Float, col: Color, z: Float = -0.06f) {
-                quadFace(McVec(x, y, z), McVec(x + 1f, y, z), McVec(x + 1f, y + 1f, z), McVec(x, y + 1f, z), col)
+            val visible = ArrayList<VisibleSkinFace>()
+            for (box in steveBoxes) for (face in SkinFace.values()) {
+                val n = rotVec(skinFaceNormal(face).x, skinFaceNormal(face).y, skinFaceNormal(face).z)
+                if (n.z <= 0.001f) continue
+                val c = skinFaceCorners(box, face)
+                val depth = (rotPoint(c[0]).z + rotPoint(c[1]).z + rotPoint(c[2]).z + rotPoint(c[3]).z) / 4f
+                visible.add(VisibleSkinFace(skinTexRect(box.part, face), c, depth))
             }
-            fun pxRight(x: Float, zz: Float, y: Float, col: Color) {
-                quadFace(McVec(x, y, zz), McVec(x, y, zz + 1f), McVec(x, y + 1f, zz + 1f), McVec(x, y + 1f, zz), col)
-            }
+            visible.sortBy { it.depth }
 
-            for (b in boxes) drawBox(b)
-
-            // Wajah depan kepala (z = -2.06): rambut 2 baris, sisi rambut, mata, hidung, mulut.
-            val eyeWhite = Color.White; val iris = Color(0xFF3A2F7A); val mouth = Color(0xFF7A4A21)
-            val faceZ = -2.06f
-            for (x in 4..11) { pxFront(x.toFloat(), 0f, hair, faceZ); pxFront(x.toFloat(), 1f, hair, faceZ) }
-            pxFront(4f, 2f, hair, faceZ); pxFront(11f, 2f, hair, faceZ); pxFront(4f, 3f, hair, faceZ); pxFront(11f, 3f, hair, faceZ)
-            pxFront(5f, 4f, eyeWhite, faceZ); pxFront(6f, 4f, iris, faceZ); pxFront(9f, 4f, eyeWhite, faceZ); pxFront(10f, 4f, iris, faceZ)
-            pxFront(7f, 5f, mcShade(skin, 0.88f), faceZ); pxFront(8f, 5f, mcShade(skin, 0.88f), faceZ)
-            pxFront(7f, 6f, mouth, faceZ); pxFront(8f, 6f, mouth, faceZ)
-
-            // Lengan: baju 5px di atas (y 8..13), kulit di bawah (y 13..20) — depan & sisi kanan.
-            for (x in 0..3) for (y in 13..19) pxFront(x.toFloat(), y.toFloat(), skin)
-            for (x in 12..15) for (y in 13..19) pxFront(x.toFloat(), y.toFloat(), skin)
-            for (y in 13..19) pxRight(16.06f, 0f, y.toFloat(), mcShade(skin, 0.82f))
-            // Kaki: sepatu 2px terbawah (y 30..32) — depan & sisi kanan kaki kanan.
-            for (x in 4..7) for (y in 30..31) pxFront(x.toFloat(), y.toFloat(), shoes)
-            for (x in 8..11) for (y in 30..31) pxFront(x.toFloat(), y.toFloat(), shoes)
-            for (y in 30..31) pxRight(12.06f, 0f, y.toFloat(), mcShade(shoes, 0.82f))
-            // Rambut menutupi atas kepala (bidang atas y = -0.06).
-            for (zz in -2..5) for (x in 4..11) {
-                quadFace(McVec(x.toFloat(), -0.06f, zz.toFloat()), McVec(x + 1f, -0.06f, zz.toFloat()), McVec(x + 1f, -0.06f, zz + 1f), McVec(x.toFloat(), -0.06f, zz + 1f), mcShade(hair, 1.14f))
-            }
-
-            // Urutkan painter: kedalaman kecil = jauh, besar = dekat kamera (+z).
-            val ordered = faces.sortedBy { it.depth }
-            for (f in ordered) {
-                val pa = proj(f.a); val pb = proj(f.b); val pc = proj(f.c); val pd = proj(f.d)
-                val path = androidx.compose.ui.graphics.Path().apply {
-                    moveTo(pa.x, pa.y); lineTo(pb.x, pb.y); lineTo(pc.x, pc.y); lineTo(pd.x, pd.y); close()
+            for (vf in visible) {
+                val tx = vf.rect[0]; val ty = vf.rect[1]; val tw = vf.rect[2]; val th = vf.rect[3]
+                val tl = vf.corners[0]
+                val du = (vf.corners[1] - tl) * (1f / tw)
+                val dv = (vf.corners[3] - tl) * (1f / th)
+                for (j in 0 until th) {
+                    var i = 0
+                    while (i < tw) {
+                        val col = px[(ty + j) * 64 + (tx + i)]
+                        var i2 = i + 1
+                        while (i2 < tw && px[(ty + j) * 64 + (tx + i2)] == col) i2++
+                        val alpha = (col ushr 24) and 0xFF
+                        if (alpha > 40) {
+                            val p00 = tl + du * i.toFloat() + dv * j.toFloat()
+                            val p10 = tl + du * i2.toFloat() + dv * j.toFloat()
+                            val p11 = tl + du * i2.toFloat() + dv * (j + 1).toFloat()
+                            val p01 = tl + du * i.toFloat() + dv * (j + 1).toFloat()
+                            val q00 = project(p00); val q10 = project(p10)
+                            val q11 = project(p11); val q01 = project(p01)
+                            val path = androidx.compose.ui.graphics.Path().apply {
+                                moveTo(q00.x, q00.y); lineTo(q10.x, q10.y)
+                                lineTo(q11.x, q11.y); lineTo(q01.x, q01.y); close()
+                            }
+                            drawPath(
+                                path,
+                                Color(
+                                    red = ((col shr 16) and 0xFF) / 255f,
+                                    green = ((col shr 8) and 0xFF) / 255f,
+                                    blue = (col and 0xFF) / 255f,
+                                    alpha = alpha / 255f,
+                                ),
+                            )
+                        }
+                        i = i2
+                    }
                 }
-                drawPath(path, f.color)
             }
         }
         Text(
@@ -643,6 +689,25 @@ private fun PlayerSkin(playerName: String) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 2.dp),
         )
+    }
+}
+
+/** Tombol gear Setting kanan atas: area sentuh 48dp, tanpa indikasi ripple yang menunda respons. */
+@Composable
+private fun SettingsGearButton(active: Boolean, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(14.dp)
+    val interaction = remember { MutableInteractionSource() }
+    Box(
+        Modifier.size(48.dp).clip(shape)
+            .background(
+                if (active) MaterialTheme.colorScheme.primaryContainer
+                else MaterialTheme.colorScheme.surface.copy(alpha = 0.9f)
+            )
+            .border(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.7f), shape)
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        RailIcon(MainTab.SETTINGS, active = active)
     }
 }
 

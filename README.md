@@ -204,3 +204,8 @@ Ini bagian terpenting — jangan lewati sebelum menulis kode launch.
 - **Music player nyata** (Media3 ExoPlayer): pilih file audio lokal dari perangkat (SAF), playlist + volume tersimpan di prefs `axel_music`, kontrol play/pause/next/prev/seek/volume; musik tetap jalan saat pindah tab.
 - **PlayerSkin**: diperbaiki agar menghadap depan dan muat dalam kartu; arah geser diputar (kanan = putar kanan, bawah = menunduk).
 - Catatan jujur: perubahan ini hanya lolos cek statis (keseimbangan kurung/string, grep simbol); kompilasi lewat GitHub Actions dan pengujian di HP tetap diperlukan.
+
+## 0.9.26 — Avatar skin akun 3D, tombol Setting responsif, wizard lebih ringkas
+- Avatar beranda memakai model 3D basic bertekstur skin Minecraft 64x64. Skin diambil dari skin publik akun bernama player (lookup Mojang, cache 24 jam); bila belum login, nama default Steve, atau lookup gagal → skin Steve bawaan (`assets/skins/steve.png`).
+- Tombol gear Setting di kanan atas punya area sentuh 48dp dan respons langsung tanpa delay ripple.
+- Popup buat instance tidak lagi meminta RAM & resolusi: RAM dipilih otomatis dari kapasitas perangkat, resolusi/FPS/renderer diatur di Setting.
