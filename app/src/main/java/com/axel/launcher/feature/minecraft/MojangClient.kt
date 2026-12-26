@@ -223,7 +223,9 @@ class MojangClient(
                     val target = File(File(objectsDir, hash.substring(0, 2)), hash)
                     if (!target.exists() || target.length() != obj.size) {
                         downloadVerified(
-                            url = "https://resources.download.minecraft.net/$hash",
+                            // Format resmi Mojang: /<2 karakter pertama hash>/<hash penuh>
+                            // (wiki.vg "Game files"); tanpa prefix ini server membalas 404.
+                            url = "https://resources.download.minecraft.net/" + hash.substring(0, 2) + "/" + hash,
                             dest = target, expectedSha1 = hash,
                         )
                     }

@@ -11,7 +11,7 @@ versi, atau keputusan teknis penting.**
   Kotlin + Jetpack Compose. Gaya PojavLauncher, tanpa root, semua perubahan bisa
   dibalik (tidak mengubah file sistem).
 - **Target pengguna**: HP Android 10+ (minSdk 26, targetSdk 28, compileSdk 35).
-- **Versi saat ini**: `0.9.7` (versionCode 18) — lihat `app/build.gradle.kts`.
+- **Versi saat ini**: `0.9.8` (versionCode 19) — lihat `app/build.gradle.kts`.
 - **Fitur utama**: Instance Manager, unduh Minecraft resmi dari Mojang (client,
   assets, libraries, natives), Modrinth (cari + unduh mod), background dinamis +
   palet warna, pemutar musik (Media3), overlay kontrol sentuh ala Bedrock,
@@ -263,6 +263,8 @@ Lokasi data runtime: `filesDir/runtime/` (`jre17/`, `lwjgl-bridge/`,
 - 0.9.6/17: fix compile CI — destructuring loop insertMavenLibraries ambigu, escape regex `\d`/`\s` tidak valid di string Kotlin.
 
 - 0.9.7/18: fix compile CI lanjutan — regex forgeMinecraftVersions jadi raw string (escape `"` mengakhiri string), tambah import decodeFromString GameLaunchPanel; audit statis: string tak-tertutup 0, destructuring aneh 0.
+
+- 0.9.8/19: fix 404 aset Mojang — URL object wajib format resources.../<2char pertama>/<hash>, sebelumnya hanya /<hash> sehingga selalu 404 (bug lama MojangClient.downloadAssets).
 
 ## 9. Alur Update di Folder Lokal
 
