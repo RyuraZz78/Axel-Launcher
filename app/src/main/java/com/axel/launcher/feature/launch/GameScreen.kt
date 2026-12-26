@@ -168,7 +168,7 @@ fun GameScreen(
                     if (!finished) {
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            "Urutan pemasangan: tab Minecraft (unduh file versi lengkap, disarankan 1.20.4) → " +
+                            "Urutan pemasangan: tab Instance (…) buat instance — unduh file versi lengkapnya (disarankan 1.20.4) → " +
                                 "tab Mainkan (⬇ Unduh JRE17 Pojav → 📦 Impor APK PojavLauncher resmi) → ▶ Mainkan. " +
                                 "Detail teknis ada di logcat dengan tag AxelBridge / AxelJvm.",
                             style = MaterialTheme.typography.bodySmall,

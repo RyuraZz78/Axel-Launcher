@@ -81,6 +81,54 @@ class InstanceViewModel(
     }
     fun clearRamWarning() = _state.update { it.copy(ramWarning = null) }
 
+    // ── Operasi kelola instance (spec bagian 5) ──
+
+    fun setRam(id: String, mb: Int) = viewModelScope.launch {
+        val warning = MemoryGuard.validate(mb, deviceMemory)
+        if (warning != null) { _state.update { it.copy(ramWarning = warning) }; return@launch }
+        runCatching { repo.setAllocatedRam(id, mb) }
+            .onFailure { e -> _state.update { it.copy(error = "Gagal mengubah RAM: " + e.message) } }
+        _state.update { it.copy(ramWarning = null) }
+        refresh()
+    }
+
+    fun updateLaunchConfig(id: String, javaRuntime: String, width: Int, height: Int, extraJvmArgs: String) =
+        viewModelScope.launch {
+            runCatching {
+                repo.updateInstance(id) {
+                    it.copy(javaRuntime = javaRuntime,
+                        resolutionWidth = width.coerceIn(320, 3840),
+                        resolutionHeight = height.coerceIn(240, 2160),
+                        extraJvmArgs = extraJvmArgs)
+                }
+            }.onFailure { e -> _state.update { it.copy(error = "Gagal menyimpan konfigurasi: " + e.message) } }
+            refresh()
+        }
+
+    /** Hapus dengan backup opsional: backup.zip disalin keluar folder instance bila keepBackupFile diberikan, baru folder instance dihapus. */
+    fun deleteWithBackup(id: String, keepBackupFile: java.io.File?) = viewModelScope.launch {
+        runCatching {
+            val backup = repo.backupInstance(id)
+            if (backup != null && keepBackupFile != null) {
+                backup.copyTo(keepBackupFile.apply { parentFile?.mkdirs() }, overwrite = true)
+            }
+            repo.delete(id)
+        }.onFailure { e -> _state.update { it.copy(error = "Gagal menghapus: " + e.message) } }
+        _state.update { s -> s.copy(instances = s.instances.filterNot { it.id == id },
+            selectedId = s.selectedId?.takeIf { it != id } ?: s.instances.firstOrNull { it.id != id }?.id) }
+    }
+
+    fun refreshModCount(id: String) = viewModelScope.launch {
+        runCatching { repo.refreshModCount(id) }
+            .onFailure { e -> _state.update { it.copy(error = "Gagal menghitung mod: " + e.message) } }
+        refresh()
+    }
+
+    fun markStatus(id: String, status: InstanceStatus, error: String? = null) = viewModelScope.launch {
+        runCatching { repo.setStatus(id, status, error) }
+        refresh()
+    }
+
     class Factory(
         private val repo: InstanceRepository,
         private val deviceMemory: MemoryGuard.DeviceMemory,

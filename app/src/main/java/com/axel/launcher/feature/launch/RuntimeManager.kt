@@ -188,6 +188,8 @@ class RuntimeManager(
         profile: LaunchProfile, gameDir: File, versionId: String,
         assetsDir: File, username: String,
         windowWidth: Int = 1280, windowHeight: Int = 720,
+        loaderProfile: LoaderProfile? = null,
+        extraJvmArgs: String = "",
     ): JvmLaunchSpec {
         val versionDir = File(minecraftRoot, versionId)
         val clientJar = File(versionDir, "$versionId.jar")
@@ -199,7 +201,7 @@ class RuntimeManager(
         }.getOrNull()
         if (detail == null) warnings += "version.json tidak terbaca — memakai mainClass default dan library hasil pemindaian folder."
 
-        val mainClass = detail?.mainClass?.takeIf { it.isNotBlank() } ?: profile.mainClass
+        var mainClass = detail?.mainClass?.takeIf { it.isNotBlank() } ?: profile.mainClass
         val assetIndexId = detail?.assetIndex?.id?.takeIf { it.isNotBlank() } ?: versionId
 
         val cp = LinkedHashSet<String>()
@@ -234,7 +236,41 @@ class RuntimeManager(
                 .forEach { cp += it.absolutePath }
         }
 
-        // JVM home: JRE17 Pojav bila ada; kalau tidak, layout lama runtime/jvm.
+        // 4) Profil loader instance ini (Fabric/Quilt/Forge/NeoForge): classpath
+        //    loader dari cache bersama + installer jar Forge/NeoForge, mainClass
+        //    loader BILA profilnya cocok dengan versi MC ini. Tak cocok → abaikan
+        //    dengan peringatan jujur (jangan jalankan loader untuk MC lain).
+        var loaderMainClass: String? = null // diterapkan ke mainClass di bawah
+        if (loaderProfile != null) {
+            if (loaderProfile.minecraftVersion == versionId) {
+                loaderProfile.classpathJars.forEach { path ->
+                    val f = File(path)
+                    if (f.exists() && f.length() > 0) cp += path
+                    else warnings += "Library loader tidak ditemukan: " + f.name + " — jalankan Repair / buat ulang instance."
+                }
+                if (loaderProfile.mainClass.isNotBlank()) loaderMainClass = loaderProfile.mainClass
+                if (loaderProfile.jvmArgs.isNotEmpty()) {
+                    // disisipkan di depan daftar opsi JVM di bawah lewat baseJvmArgs tambahan
+                    warnings += "Loader " + loaderProfile.loader + " " + loaderProfile.loaderVersion + " terpasang."
+                }
+            } else {
+                warnings += "Profil loader (" + loaderProfile.loader + " untuk MC " + loaderProfile.minecraftVersion +
+                    ") tidak cocok dengan versi berjalan " + versionId + " — loader diabaikan."
+            }
+        }
+
+        // 5) Mod & library per-instance: game/mods/*.jar aktif (abaikan .disabled),
+        //    ditambahkan PALING BELAKANG agar tidak menimpa kelas vanilla/loader.
+        val modsJarDir = File(gameDir, "mods")
+        if (modsJarDir.isDirectory) {
+            modsJarDir.listFiles()?.sortedBy { it.name }?.forEach { f ->
+                if (f.isFile && f.name.endsWith(".jar", true) && !f.name.endsWith(".disabled", true)) cp += f.absolutePath
+            }
+        }
+
+        if (loaderMainClass != null) mainClass = loaderMainClass!!
+
+                // JVM home: JRE17 Pojav bila ada; kalau tidak, layout lama runtime/jvm.
         val jvmHome = when {
             File(runtimeRoot, "jre17/lib/server/libjvm.so").exists() -> File(runtimeRoot, "jre17")
             File(runtimeRoot, "jre17").exists() -> File(runtimeRoot, "jre17")
@@ -318,7 +354,17 @@ class RuntimeManager(
             "-Djdk.lang.Process.launchMechanism=FORK",
             "-XX:ActiveProcessorCount=${Runtime.getRuntime().availableProcessors().coerceAtLeast(1)}",
         )
-        val jvmArgs = baseJvmArgs + pojavArgs
+        // Opsi JVM loader (mis. -Dfabric.addMods pada profil Fabric yang menunjuk
+        // folder mods cache bersama) + argumen tambahan pengguna: hanya opsi '-'
+        // yang aman, dan tidak boleh menimpa opsi wajib Pojav di atas.
+        val loaderJvmArgs = (loaderProfile?.jvmArgs ?: emptyList()).filter {
+            it.startsWith("-") && replacedPrefixes.none { pp -> it.startsWith(pp) }
+        }
+        val userJvmArgs = extraJvmArgs.split(Regex("\\s+")).filter {
+            it.startsWith("-") && !it.startsWith("--") &&
+                listOf("-Djava.home=", "-XX:").none { pp -> it.startsWith(pp) }
+        }
+        val jvmArgs = baseJvmArgs + loaderJvmArgs + userJvmArgs + pojavArgs
 
         // Argumen game: bentuk yang dibaca net.minecraft.client.main.Main.
         val gameArgs = listOf(
@@ -331,7 +377,7 @@ class RuntimeManager(
             "--accessToken", "0",
             "--userType", "legacy",
             "--versionType", "release",
-        )
+        ) + (loaderProfile?.takeIf { it.minecraftVersion == versionId }?.gameArgs ?: emptyList())
 
         // AXEL_* = kontrak dengan axel_bridge.cpp. Sisanya environment proses untuk
         // JRE Pojav, disamakan dengan JREUtils.setJavaEnvironment (gl4es + GLFW stub).

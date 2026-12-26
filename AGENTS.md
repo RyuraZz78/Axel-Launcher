@@ -11,7 +11,7 @@ versi, atau keputusan teknis penting.**
   Kotlin + Jetpack Compose. Gaya PojavLauncher, tanpa root, semua perubahan bisa
   dibalik (tidak mengubah file sistem).
 - **Target pengguna**: HP Android 10+ (minSdk 26, targetSdk 28, compileSdk 35).
-- **Versi saat ini**: `0.9.4` (versionCode 15) — lihat `app/build.gradle.kts`.
+- **Versi saat ini**: `0.9.5` (versionCode 16) — lihat `app/build.gradle.kts`.
 - **Fitur utama**: Instance Manager, unduh Minecraft resmi dari Mojang (client,
   assets, libraries, natives), Modrinth (cari + unduh mod), background dinamis +
   palet warna, pemutar musik (Media3), overlay kontrol sentuh ala Bedrock,
@@ -61,7 +61,7 @@ app/src/main/java/com/axel/launcher/
   feature/instance/*                 InstanceModels, InstanceRepository (JSON per instance),
                                      InstanceViewModel
   feature/minecraft/*                MojangClient (API resmi Mojang, streaming, SHA-1),
-                                     MinecraftDownloadPanel
+                                     (dihapus 0.9.5 — kini wizard instance)
   feature/modrinth/*                 ModrinthClient (API v2), DownloadQueue
   feature/music/*                    MusicPlayerController (Media3), MusicStreamResolver (stub)
   feature/touchcontrol/*             ControlPanel, OverlayConfig, TouchOverlay (keycode GLFW)
@@ -233,6 +233,32 @@ Lokasi data runtime: `filesDir/runtime/` (`jre17/`, `lwjgl-bridge/`,
   log JVM ke logcat `AxelJvm` + file), argumen/env gaya Pojav di
   `buildLaunchSpec`, keycode GLFW di overlay, status JNI memuat `libaxelbridge`,
   keep rule ProGuard, versi 0.9.0/11.
+
+
+- 0.9.5: Sistem multi-instance lengkap (spec MULTI-INSTANCE) — menu/tab
+  "Minecraft" DIHAPUS dari sidebar (rail kini scrollable); unduhan versi Mojang
+  pindah ke wizard buat instance. InstanceModels diperluas (status, Java
+  runtime, resolusi, argumen JVM tambahan); InstanceRepository: subfolder
+  isolasi game/{mods,config,resourcepacks,shaderpacks,saves,screenshots},
+  backupInstance/exportInstance/importInstance/inspect (repair), refreshModCount.
+  File baru: ModLoaderClient (Fabric meta.fabricmc.net, Quilt
+  meta.quiltmc.org, Forge files.minecraftforge.net, NeoForge
+  maven.neoforged.net — kompatibilitas selalu dari metadata resmi; Forge/
+  NeoForge: ekstrak version.json installer, prosesor installer tidak dijalankan),
+  InstanceWizard (4 langkah: versi Mojang piston-meta v2 + cari/filter
+  release/snapshot/old_beta/old_alpha → loader kompatibel → nama/RAM/resolusi →
+  unduh client+assets+libraries SHA-1 (resume HTTP Range, .part dipertahankan
+  saat batal) + loader, profil ditulis ke loader-profile.json), ManageInstanceCard
+  (Play/Manage: RAM/Java/resolusi/argumen, Duplicate/Export/Backup/Repair,
+  hitungan folder, Hapus dengan backup dulu). RuntimeManager.buildLaunchSpec:
+  parameter opsional LoaderProfile + extraJvmArgs — classpath loader (cek
+  kecocokan versi MC), mainClass loader, argumen game loader, dan
+  game/mods/*.jar aktif per instance ditambahkan. MojangClient.fetchManifest
+  kini piston-meta.mojang.com; downloadVerified/downloadClient mendukung resume
+  Range (206; .part tidak dihapus saat cancel di downloadClient). MinecraftDownloadPanel.kt
+  DIHAPUS (digantikan wizard). Download Mojang lama yang sudah terpasang tetap
+  dipakai dari cache minecraftRoot bersama. SEPENUHNYA belum dikompilasi — cek
+  statis saja (kurung seimbang, pemanggil & simbol JNI utuh).
 
 ## 9. Alur Update di Folder Lokal
 

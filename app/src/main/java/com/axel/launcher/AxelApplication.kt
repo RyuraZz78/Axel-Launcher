@@ -10,6 +10,7 @@ import com.axel.launcher.core.optimal.OptimizationEngine
 import com.axel.launcher.core.perf.PerfTuning
 import com.axel.launcher.feature.background.BackgroundSettings
 import com.axel.launcher.feature.instance.InstanceRepository
+import com.axel.launcher.feature.launch.ModLoaderClient
 import com.axel.launcher.feature.launch.RuntimeManager
 import com.axel.launcher.feature.launch.runtime.PojavRuntimeInstaller
 import com.axel.launcher.feature.minecraft.MojangClient
@@ -31,6 +32,10 @@ class AxelApplication : Application() {
 
     /** Klien unduhan Minecraft Java resmi dari Mojang (manifest_v2 → piston-data). */
     lateinit var mojangClient: MojangClient
+        private set
+
+    /** Klien mod loader resmi (Fabric/Quilt/Forge/NeoForge). */
+    lateinit var modLoaderClient: ModLoaderClient
         private set
 
     /** Folder bersama client.jar resmi: <filesDir>/minecraft/<versi>/ */
@@ -80,6 +85,7 @@ class AxelApplication : Application() {
             .build()
         modrinthClient = ModrinthClient(http)
         mojangClient = MojangClient(http)
+        modLoaderClient = ModLoaderClient(http)
         runtimeManager = RuntimeManager(
             minecraftRoot, runtimeRoot,
             pojavInstaller = PojavRuntimeInstaller(runtimeRoot, http),

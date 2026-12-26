@@ -183,3 +183,10 @@ Ini bagian terpenting — jangan lewati sebelum menulis kode launch.
 3. Kode inti di atas terkompilasi mandiri; fitur launch Minecraft
    nyata & resolver YouTube adalah titik ekstensi yang ditandai
    jelas di `RuntimeManager`/`MusicStreamResolver` (stub).
+
+
+## 0.9.5 — Multi-instance
+- Menu/tab Minecraft dihapus; sidebar navigasi kini bisa di-scroll vertikal.
+- Unduhan versi Mojang (piston-meta v2) pindah ke wizard pembuatan instance (InstanceWizard): pilih versi (cari + filter release/snapshot/old_beta/old_alpha) -> loader kompatibel dari metadata resmi (Fabric/Quilt/Forge/NeoForge via ModLoaderClient) -> nama/RAM/resolusi -> unduh client+assets+libraries terverifikasi SHA-1 dengan resume HTTP Range.
+- Tiap instance terisolasi: game/{mods,config,resourcepacks,shaderpacks,saves,screenshots}, loader-profile.json; kelola lewat MANAGE (RAM/Java/resolusi/argumen JVM, Duplicate/Export/Backup/Repair, hapus dengan backup dulu). Launch memakai profil loader + jar mods per-instance.
+- Belum dikompilasi/diuji di perangkat pada sesi ini — verifikasi lewat CI GitHub Actions.

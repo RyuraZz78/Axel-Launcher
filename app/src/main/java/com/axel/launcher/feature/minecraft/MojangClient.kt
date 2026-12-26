@@ -105,7 +105,7 @@ class MojangClient(
     /** Daftar semua versi resmi (release + snapshot), terbaru di depan. */
     suspend fun fetchManifest(): MojangManifest = withContext(io) {
         json.decodeFromString<MojangManifest>(
-            get("https://launchermeta.mojang.com/mc/game/version_manifest_v2.json")
+            get("https://piston-meta.mojang.com/mc/game/version_manifest_v2.json")
         )
     }
 
@@ -136,19 +136,28 @@ class MojangClient(
         runCatching { jsonFile.writeText(get(entry.url)) }
 
         val part = File(versionDir, "${entry.id}.jar.part")
+        // Resume: .part lama dilanjutkan lewat HTTP Range bila server mendukung
+        // (206), kalau tidak mulai dari nol (200). Batal TIDAK menghapus .part
+        // agar bisa dilanjutkan lain kali.
+        var offset = part.takeIf { it.exists() && it.length() > 0 }?.length() ?: 0L
         try {
-            val req = Request.Builder().url(client.url).header("User-Agent", userAgent).get().build()
+            val req = Request.Builder().url(client.url).header("User-Agent", userAgent)
+                .apply { if (offset > 0) header("Range", "bytes=" + offset + "-") }.get().build()
             http.newCall(req).execute().use { resp ->
-                check(resp.isSuccessful) { "Unduh client.jar HTTP ${resp.code}" }
+                when {
+                    resp.isSuccessful && resp.code == 206 -> Unit
+                    resp.isSuccessful -> { offset = 0L; part.delete() }
+                    else -> error("Unduh client.jar HTTP " + resp.code)
+                }
                 val body = resp.body ?: error("Body client.jar kosong")
-                val total = body.contentLength().takeIf { it > 0 } ?: client.size
+                val total = body.contentLength().takeIf { it > 0 }?.let { it + offset } ?: client.size
                 BufferedInputStream(body.byteStream(), 64 * 1024).use { input ->
-                    FileOutputStream(part).use { out ->
+                    FileOutputStream(part, offset > 0).use { out ->
                         val buf = ByteArray(64 * 1024)
-                        var done = 0L
+                        var done = offset
                         var lastPct = -1
                         while (true) {
-                            ensureActive() // batal = berhenti, .part dibersihkan di bawah
+                            ensureActive() // batal = berhenti; .part dipertahankan untuk resume
                             val n = input.read(buf)
                             if (n < 0) break
                             out.write(buf, 0, n)
@@ -170,7 +179,7 @@ class MojangClient(
             if (jar.exists()) jar.delete()
             check(part.renameTo(jar)) { "Gagal memasang ${entry.id}.jar" }
         } catch (ce: CancellationException) {
-            part.delete()
+            // .part DIPERTAHANKAN agar unduhan bisa dilanjutkan (resume).
             throw ce
         } catch (e: Exception) {
             part.delete()
@@ -294,14 +303,21 @@ class MojangClient(
     private fun downloadVerified(url: String, dest: File, expectedSha1: String) {
         dest.parentFile?.mkdirs()
         val part = File(dest.parentFile, dest.name + ".part")
+        // Resume lewat HTTP Range bila .part sudah ada (server Mojang mendukung 206).
+        var offset = part.takeIf { it.exists() && it.length() > 0 }?.length() ?: 0L
         try {
-            val req = Request.Builder().url(url).header("User-Agent", userAgent).get().build()
+            val req = Request.Builder().url(url).header("User-Agent", userAgent)
+                .apply { if (offset > 0) header("Range", "bytes=" + offset + "-") }.get().build()
             http.newCall(req).execute().use { resp ->
-                check(resp.isSuccessful) { "HTTP ${resp.code} untuk $url" }
-                val body = resp.body ?: error("Body kosong: $url")
+                when {
+                    resp.isSuccessful && resp.code == 206 -> Unit
+                    resp.isSuccessful -> { offset = 0L; part.delete() }
+                    else -> error("HTTP " + resp.code + " untuk " + url)
+                }
+                val body = resp.body ?: error("Body kosong: " + url)
                 BufferedInputStream(body.byteStream(), 64 * 1024).use { input ->
-                    FileOutputStream(part).use { out ->
-                        val buf = ByteArray(32 * 1024)
+                    FileOutputStream(part, offset > 0).use { out ->
+                        val buf = ByteArray(64 * 1024)
                         while (true) {
                             val n = input.read(buf)
                             if (n < 0) break

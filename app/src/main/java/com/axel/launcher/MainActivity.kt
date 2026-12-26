@@ -11,6 +11,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -38,7 +40,8 @@ import com.axel.launcher.feature.dashboard.PerformanceDashboard
 import com.axel.launcher.feature.instance.InstanceViewModel
 import com.axel.launcher.feature.instance.LoaderType
 import com.axel.launcher.feature.launch.GameLaunchPanel
-import com.axel.launcher.feature.minecraft.MinecraftDownloadPanel
+import com.axel.launcher.feature.instance.CreateInstanceWizard
+import com.axel.launcher.feature.instance.ManageInstanceCard
 import com.axel.launcher.feature.music.MusicPlayerController
 import com.axel.launcher.feature.music.StubMusicStreamResolver
 import com.axel.launcher.feature.touchcontrol.ControlPanel
@@ -72,10 +75,9 @@ class MainActivity : ComponentActivity() {
 
 private enum class MainTab(val label: String, val icon: String) {
     INSTANCE("Instance", "🎮"),
-    MINECRAFT("Minecraft", "⛏"),
     DASHBOARD("Dashboard", "📊"),
     MUSIC("Music Player", "🎵"),
-    CONTROLS("Kontrol", "🎮"),
+    CONTROLS("Kontrol", "🕹"),
     PLAY("Mainkan", "▶"),
     SETTINGS("Setting", "⚙"),
 }
@@ -180,13 +182,20 @@ private fun AxelAppRoot(app: AxelApplication) {
                     }
                 }
                 Spacer(Modifier.height(10.dp))
-                MainTab.entries.filter { it != MainTab.SETTINGS }.forEach { t ->
-                    RailButton(t.icon, t.label, selected = tab == t) { tab = t }
-                    Spacer(Modifier.height(6.dp))
-                }
-                Spacer(Modifier.weight(1f))
-                RailButton(MainTab.SETTINGS.icon, MainTab.SETTINGS.label, selected = tab == MainTab.SETTINGS) {
-                    tab = MainTab.SETTINGS
+                // Navigasi bisa di-scroll (landscape pendek / font besar):
+                // weight(1f) tetap mendorong Setting ke bawah bila muat,
+                // dan daftar menumpuk aman bila tidak muat.
+                Column(
+                    Modifier.weight(1f).verticalScroll(rememberScrollState()),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    MainTab.entries.filter { it != MainTab.SETTINGS }.forEach { t ->
+                        RailButton(t.icon, t.label, selected = tab == t) { tab = t }
+                        Spacer(Modifier.height(6.dp))
+                    }
+                    RailButton(MainTab.SETTINGS.icon, MainTab.SETTINGS.label, selected = tab == MainTab.SETTINGS) {
+                        tab = MainTab.SETTINGS
+                    }
                 }
             }
 
@@ -306,7 +315,6 @@ private fun AxelAppRoot(app: AxelApplication) {
                         Text(
                             when (tab) {
                                 MainTab.INSTANCE -> "Instance Minecraft Java"
-                                MainTab.MINECRAFT -> "Unduh Minecraft Java (Mojang)"
                                 MainTab.PLAY -> "Mainkan — Status Runtime"
                                 MainTab.DASHBOARD -> "Dashboard AOE"
                                 MainTab.MUSIC -> "Music Player"
@@ -337,6 +345,11 @@ private fun AxelAppRoot(app: AxelApplication) {
                             MainTab.INSTANCE -> AxelHome(
                                 vm = vm,
                                 state = state,
+                                mojangClient = app.mojangClient,
+                                modLoaderClient = app.modLoaderClient,
+                                minecraftRoot = app.minecraftRoot,
+                                repo = app.instanceRepository,
+                                onPlayInstance = { inst -> vm.select(inst.id); tab = MainTab.PLAY },
                                 onOptimizeSelected = {
                                     val inst = state.instances.firstOrNull { it.id == state.selectedId }
                                     if (inst != null) scope.launch {
@@ -345,21 +358,6 @@ private fun AxelAppRoot(app: AxelApplication) {
                                         }
                                         withContext(Dispatchers.Default) {
                                             app.optimizationEngine.evaluate(inst, gameDir)
-                                        }
-                                    }
-                                },
-                            )
-                            MainTab.MINECRAFT -> MinecraftDownloadPanel(
-                                client = app.mojangClient,
-                                destDir = app.minecraftRoot,
-                                onInstalled = { file ->
-                                    // Tandai instance yang versinya sama bila ada; tetap aman bila belum ada instance.
-                                    val match = state.instances.firstOrNull { it.minecraftVersion == file.versionId }
-                                    if (match != null) {
-                                        scope.launch {
-                                            runCatching {
-                                                app.instanceRepository.setModCount(match.id, match.modCount)
-                                            }
                                         }
                                     }
                                 },
@@ -374,7 +372,7 @@ private fun AxelAppRoot(app: AxelApplication) {
                                 instance = state.instances.firstOrNull { it.id == state.selectedId },
                                 mojangRoot = app.minecraftRoot,
                                 runtimeManager = app.runtimeManager,
-                                onGoDownload = { tab = MainTab.MINECRAFT },
+                                onGoDownload = { tab = MainTab.INSTANCE },
                                 deviceMemory = app.deviceMemory,
                                 gameDirFor = { id -> app.instanceRepository.gameDir(id) },
                                 username = playerName,
@@ -445,75 +443,91 @@ private fun RailButton(icon: String, label: String, selected: Boolean, onClick: 
 private fun AxelHome(
     vm: InstanceViewModel,
     state: com.axel.launcher.feature.instance.InstanceUiState,
+    mojangClient: com.axel.launcher.feature.minecraft.MojangClient,
+    modLoaderClient: com.axel.launcher.feature.launch.ModLoaderClient,
+    minecraftRoot: java.io.File,
+    repo: com.axel.launcher.feature.instance.InstanceRepository,
+    onPlayInstance: (com.axel.launcher.feature.instance.Instance) -> Unit,
     onOptimizeSelected: () -> Unit = {},
 ) {
-    var showCreateDialog by remember { mutableStateOf(false) }
+    var showCreate by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
 
-    Scaffold(
-        containerColor = Color.Transparent,
-        floatingActionButton = {
-            FloatingActionButton(onClick = { showCreateDialog = true }) { Text("+") }
-        },
-    ) { padding ->
-        Column(Modifier.padding(padding).fillMaxSize()) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Instance (${state.instances.size})", style = MaterialTheme.typography.titleMedium, color = Color.White)
-                Spacer(Modifier.weight(1f))
-                Button(onClick = onOptimizeSelected) { Text("⚙ Optimalkan (AOE)") }
-            }
-            Spacer(Modifier.height(8.dp))
-            state.ramWarning?.let {
-                Text(it, color = MaterialTheme.colorScheme.errorContainer, style = MaterialTheme.typography.bodySmall)
-                Spacer(Modifier.height(6.dp))
-            }
-            state.error?.let {
-                Text(it, color = MaterialTheme.colorScheme.errorContainer, style = MaterialTheme.typography.bodySmall)
-                Spacer(Modifier.height(6.dp))
-            }
-            if (state.instances.isEmpty() && !state.loading) {
-                Text(
-                    "Belum ada instance. Ketuk + untuk membuat instance pertama Anda.",
-                    style = MaterialTheme.typography.bodyMedium, color = Color.White,
-                )
-            }
-            LazyVerticalGrid(
-                columns = GridCells.Adaptive(minSize = 170.dp),
-                modifier = Modifier.fillMaxSize(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                items(state.instances, key = { it.id }) { inst ->
-                    val selected = inst.id == state.selectedId
-                    Card(
-                        onClick = { vm.select(inst.id) },
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.84f)
-                        ),
-                        border = if (selected) {
-                            androidx.compose.foundation.BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
-                        } else null,
-                    ) {
-                        Column(Modifier.padding(12.dp)) {
-                            Text(inst.name, style = MaterialTheme.typography.titleSmall)
-                            Text("${inst.minecraftVersion} · ${inst.loader} · ${inst.allocatedRamMb}MB")
-                            Text("Mod: ${inst.modCount} · Terakhir: ${inst.lastPlayedAtEpochMs ?: "-"}")
-                        }
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) {
+            scope.launch {
+                runCatching {
+                    val tmp = java.io.File(context.cacheDir, "import-" + System.currentTimeMillis() + ".zip")
+                    withContext(Dispatchers.IO) {
+                        context.contentResolver.openInputStream(uri)?.use { input ->
+                            tmp.outputStream().use { out -> input.copyTo(out, 64 * 1024) }
+                        } ?: error("Tidak dapat membuka file import.")
+                        repo.importInstance(tmp)
+                    }
+                }.onSuccess { vm.refresh() }.onFailure { e ->
+                    // Kegagalan import ditandai pada instance terpilih bila ada (jujur di kartu).
+                    val sel = state.selectedId
+                    if (!sel.isNullOrBlank()) {
+                        vm.markStatus(sel, com.axel.launcher.feature.instance.InstanceStatus.PERLU_PERBAIKAN, "Import gagal: " + e.message)
                     }
                 }
             }
         }
     }
 
-    if (showCreateDialog) {
-        CreateInstanceDialog(
-            onDismiss = { showCreateDialog = false },
-            onCreate = { name, mcVersion, loader, ramMb ->
-                vm.create(name = name, mcVersion = mcVersion, loader = loader, ramMb = ramMb)
-                showCreateDialog = false
-            },
-        )
+    Scaffold(
+        containerColor = Color.Transparent,
+        floatingActionButton = {
+            FloatingActionButton(onClick = { showCreate = !showCreate }) { Text("+") }
+        },
+    ) { padding ->
+        Column(Modifier.padding(padding).fillMaxSize()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Instance (" + state.instances.size + ")", style = MaterialTheme.typography.titleMedium, color = Color.White)
+                Spacer(Modifier.weight(1f))
+                OutlinedButton(onClick = { importLauncher.launch(arrayOf("application/zip", "application/octet-stream")) }) {
+                    Text("Import .zip")
+                }
+                Spacer(Modifier.width(6.dp))
+                Button(onClick = onOptimizeSelected) { Text("Optimalkan (AOE)") }
+            }
+            Spacer(Modifier.height(8.dp))
+            state.ramWarning?.let { Text(it, color = MaterialTheme.colorScheme.errorContainer, style = MaterialTheme.typography.bodySmall); Spacer(Modifier.height(6.dp)) }
+            state.error?.let { Text(it, color = MaterialTheme.colorScheme.errorContainer, style = MaterialTheme.typography.bodySmall); Spacer(Modifier.height(6.dp)) }
+
+            if (showCreate) {
+                CreateInstanceWizard(
+                    mojang = mojangClient, loaderClient = modLoaderClient,
+                    minecraftRoot = minecraftRoot, repo = repo,
+                    onDone = { inst -> vm.select(inst.id); vm.refresh(); showCreate = false },
+                    onDismiss = { showCreate = false; vm.refresh() },
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                )
+            } else if (state.instances.isEmpty() && !state.loading) {
+                Text("Belum ada instance. Ketuk + untuk membuka wizard pembuatan (versi Mojang resmi + loader, diunduh sungguhan).",
+                    style = MaterialTheme.typography.bodyMedium, color = Color.White)
+            } else {
+                LazyVerticalGrid(
+                    columns = GridCells.Adaptive(minSize = 260.dp),
+                    modifier = Modifier.fillMaxSize(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    items(state.instances, key = { it.id }) { inst ->
+                        ManageInstanceCard(
+                            instance = inst, repo = repo,
+                            onPlay = { vm.select(inst.id); onPlayInstance(inst) },
+                            onChanged = { vm.refresh() },
+                            onDeleted = { vm.refresh() },
+                        )
+                    }
+                }
+            }
+        }
     }
 }
+
 
 /** Tema kontrol tersimpan (dipakai GameScreen) — baca prefs yang sama dengan panel Kontrol. */
 @Composable
@@ -658,57 +672,4 @@ private fun SettingsPanel(
     }
 }
 
-/** Dialog tambah instance — semua aman: error tampil sebagai pesan, tidak crash. */
-@Composable
-private fun CreateInstanceDialog(
-    onDismiss: () -> Unit,
-    onCreate: (name: String, mcVersion: String, loader: LoaderType, ramMb: Int) -> Unit,
-) {
-    var name by remember { mutableStateOf("") }
-    var mcVersion by remember { mutableStateOf("1.21.1") }
-    var loader by remember { mutableStateOf(LoaderType.FABRIC) }
-    var ramMb by remember { mutableStateOf("1024") }
-    var loaderExpanded by remember { mutableStateOf(false) }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Instance Baru") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
-                    value = name, onValueChange = { name = it },
-                    label = { Text("Nama instance") },
-                    placeholder = { Text("Instance Baru") }, singleLine = true,
-                )
-                OutlinedTextField(
-                    value = mcVersion, onValueChange = { mcVersion = it },
-                    label = { Text("Versi Minecraft") }, singleLine = true,
-                )
-                Box {
-                    OutlinedButton(onClick = { loaderExpanded = true }) { Text("Loader: ${loader.name}") }
-                    DropdownMenu(expanded = loaderExpanded, onDismissRequest = { loaderExpanded = false }) {
-                        LoaderType.entries.forEach { lt ->
-                            DropdownMenuItem(text = { Text(lt.name) }, onClick = { loader = lt; loaderExpanded = false })
-                        }
-                    }
-                }
-                OutlinedTextField(
-                    value = ramMb,
-                    onValueChange = { v -> ramMb = v.filter { it.isDigit() }.take(5) },
-                    label = { Text("RAM (MB)") }, singleLine = true,
-                )
-                Text(
-                    "RAM divalidasi terhadap perangkat Anda — nilai aman selalu diterima.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        },
-        confirmButton = {
-            Button(onClick = {
-                onCreate(name.ifBlank { "Instance Baru" }, mcVersion.ifBlank { "1.21.1" }, loader, ramMb.toIntOrNull() ?: 1024)
-            }) { Text("Buat Instance") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Batal") } },
-    )
-}

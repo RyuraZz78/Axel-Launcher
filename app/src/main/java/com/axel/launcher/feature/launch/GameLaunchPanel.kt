@@ -156,7 +156,10 @@ fun GameLaunchPanel(
             val dm = context.resources.displayMetrics
             val spec = runtimeManager.buildLaunchSpec(
                 profile, gameDir, instance.minecraftVersion, assetsDir, username,
-                windowWidth = dm.widthPixels, windowHeight = dm.heightPixels,
+                windowWidth = instance.resolutionWidth.coerceIn(320, 3840),
+                windowHeight = instance.resolutionHeight.coerceIn(240, 2160),
+                loaderProfile = rememberLoaderProfile(instance, gameDir),
+                extraJvmArgs = instance.extraJvmArgs,
             )
             GameScreen(
                 args = spec.jvmArgs, env = spec.env, warnings = spec.warnings,
@@ -305,7 +308,7 @@ fun GameLaunchPanel(
                                     color = MaterialTheme.colorScheme.error)
                             }
                             Spacer(Modifier.height(8.dp))
-                            Button(onClick = onGoDownload) { Text("⬇ Unduh dari Mojang (tab Minecraft)") }
+                            Button(onClick = onGoDownload) { Text("⬇ Buat/Unduh via tab Instance (+)") }
                             Spacer(Modifier.width(8.dp))
                             OutlinedButton(onClick = { refresh() }) { Text("↻ Periksa ulang") }
                         }
@@ -319,6 +322,21 @@ fun GameLaunchPanel(
             }
         }
     }
+}
+
+@Composable
+private fun rememberLoaderProfile(instance: Instance, gameDir: File): LoaderProfile? {
+    val profileFile = File(gameDir.parentFile, "loader-profile.json")
+    var cached by remember(instance.id, instance.loaderVersion, profileFile.absolutePath) { mutableStateOf<LoaderProfile?>(null) }
+    LaunchedEffect(instance.id, instance.loaderVersion) {
+        cached = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            if (profileFile.exists()) runCatching {
+                kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+                    .decodeFromString<LoaderProfile>(profileFile.readText())
+            }.getOrNull() else null
+        }
+    }
+    return cached
 }
 
 private fun withContextFile(instance: Instance, mojangRoot: File): File =
