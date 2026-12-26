@@ -11,7 +11,7 @@ versi, atau keputusan teknis penting.**
   Kotlin + Jetpack Compose. Gaya PojavLauncher, tanpa root, semua perubahan bisa
   dibalik (tidak mengubah file sistem).
 - **Target pengguna**: HP Android 10+ (minSdk 26, targetSdk 28, compileSdk 35).
-- **Versi saat ini**: `0.9.0` (versionCode 11) — lihat `app/build.gradle.kts`.
+- **Versi saat ini**: `0.9.1` (versionCode 12) — lihat `app/build.gradle.kts`.
 - **Fitur utama**: Instance Manager, unduh Minecraft resmi dari Mojang (client,
   assets, libraries, natives), Modrinth (cari + unduh mod), background dinamis +
   palet warna, pemutar musik (Media3), overlay kontrol sentuh ala Bedrock,
@@ -24,7 +24,7 @@ versi, atau keputusan teknis penting.**
 
 ## 2. Cara Build & Uji
 
-- **Lokal**: buka folder di Android Studio (JDK 17). Butuh NDK `26.3.11579265`
+- **Lokal**: buka folder di Android Studio (JDK 17). Butuh NDK `26.3.11579264` (r26d; BUKAN `...265`, angka itu tidak ada di repo Google dan membuat sdkmanager gagal "Failed to find package")
   dan CMake `3.22.1` untuk `libaxelbridge.so`. Modul: `app` saja.
 - **CI**: push ke `RyuraZz78/Axel-Launcher` (branch `main`/`master`) → GitHub
   Actions → artifact `axel-launcher-debug-apk`. Workflow memeriksa dulu bahwa
