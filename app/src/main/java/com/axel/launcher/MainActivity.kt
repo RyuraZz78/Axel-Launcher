@@ -445,42 +445,124 @@ private fun AxelAppRoot(app: AxelApplication) {
     }
 }
 
-@Composable
+private data class McBox(
+    val minX: Float, val minY: Float, val minZ: Float,
+    val maxX: Float, val maxY: Float, val maxZ: Float,
+    val faceFront: Color, val faceSide: Color, val faceTop: Color,
+)
+
+private fun mcShade(c: Color, f: Float): Color = Color(
+    red = (c.red * f).coerceIn(0f, 1f),
+    green = (c.green * f).coerceIn(0f, 1f),
+    blue = (c.blue * f).coerceIn(0f, 1f),
+    alpha = 1f,
+)
+
 /**
- * Skin player ala Minecraft (bloky, digambar Canvas) yang diturunkan dari
- * nama akun: warna kulit/rambut/baju/celana stabil per nama (hash), jadi
- * tiap akun punya tampilan sendiri tanpa perlu file skin eksternal.
- * Kepala: kulit + rambut atas/samping + mata & mulut. Badan: baju dengan
- * garis lengan, celana, dan sepatu.
+ * Model pemain Minecraft asli 3D, 1:1 dalam satuan piksel model.
+ * Ukuran kotak (lebar x tinggi x dalam, piksel):
+ * kepala 8x8x8, badan 8x12x4, lengan 4x12x4, kaki 4x12x4.
+ * Tinggi total 32 piksel; rentang x model mulai dari x=0 (lengan kiri)
+ * sampai x=16 (ujung lengan kanan); z=0 adalah bidang depan.
+ *
+ * Proyeksi ortografik miring yang sama untuk semua sisi:
+ * layarX = x + 0.38*z, layarY = y - 0.22*z. Jadi wajah depan, sisi kanan,
+ * dan atas terlihat seperti render model 3D asli, dengan ukuran piksel
+ * model yang tidak pernah diubah.
+ *
+ * Shader mengikuti tekstur Steve klasik: wajah depan, rambut dua baris di
+ * atas wajah, lengan memakai baju di 5 piksel atas lalu kulit, kaki
+ * memakai celana lalu sepatu pada 2 piksel terbawah. Warna tiap sisi
+ * memakai shading sisi/atas tetap agar kubus terbaca sebagai 3D.
  */
 @Composable
 private fun PlayerSkin(playerName: String) {
-    val seed = remember(playerName) { playerName.trim().lowercase().hashCode() }
-    fun pick(colors: List<Color>): Color = colors[((seed % colors.size) + colors.size) % colors.size]
-    val skin = pick(listOf(Color(0xFFF1C27D), Color(0xFFE0AC69), Color(0xFFC68642), Color(0xFF8D5524), Color(0xFFFFDBAC)))
-    val hair = pick(listOf(Color(0xFF3B2A20), Color(0xFF6B4423), Color(0xFF1A1A1A), Color(0xFFB5533C), Color(0xFFC9A227)))
-    val shirt = pick(listOf(Color(0xFF2E7D6B), Color(0xFF3A6EA5), Color(0xFF8E44AD), Color(0xFFC0392B), Color(0xFFD68910)))
-    val pants = pick(listOf(Color(0xFF34495E), Color(0xFF2C3E50), Color(0xFF6E5100), Color(0xFF4A235A)))
-    val dark = MaterialTheme.colorScheme.onSurface
-    Canvas(Modifier.size(width = 92.dp, height = 128.dp)) {
-        val w = size.width; val hh = size.height
-        fun rect(x: Float, y: Float, rw: Float, rh: Float, col: Color) =
-            drawRect(col, topLeft = androidx.compose.ui.geometry.Offset(x * w, y * hh), size = androidx.compose.ui.geometry.Size(rw * w, rh * hh))
-        // Kepala (kulit) + rambut atas & belakang + mata + mulut
-        rect(0.28f, 0.02f, 0.44f, 0.34f, skin)
-        rect(0.28f, 0.02f, 0.44f, 0.10f, hair); rect(0.28f, 0.02f, 0.06f, 0.20f, hair); rect(0.66f, 0.02f, 0.06f, 0.20f, hair)
-        rect(0.36f, 0.20f, 0.07f, 0.05f, Color.White); rect(0.57f, 0.20f, 0.07f, 0.05f, Color.White)
-        rect(0.385f, 0.215f, 0.035f, 0.035f, dark); rect(0.595f, 0.215f, 0.035f, 0.035f, dark)
-        rect(0.46f, 0.29f, 0.08f, 0.025f, dark)
-        // Badan (baju) + lengan
-        rect(0.34f, 0.36f, 0.32f, 0.34f, shirt)
-        rect(0.24f, 0.36f, 0.10f, 0.30f, shirt); rect(0.66f, 0.36f, 0.10f, 0.30f, shirt)
-        rect(0.24f, 0.60f, 0.10f, 0.06f, skin); rect(0.66f, 0.60f, 0.10f, 0.06f, skin)
-        // Celana + sepatu
-        rect(0.36f, 0.70f, 0.13f, 0.22f, pants); rect(0.51f, 0.70f, 0.13f, 0.22f, pants)
-        rect(0.36f, 0.92f, 0.13f, 0.06f, dark); rect(0.51f, 0.92f, 0.13f, 0.06f, dark)
-        // Outline tipis agar bentuk terbaca di background apa pun
-        drawRect(dark.copy(alpha = 0.35f), topLeft = androidx.compose.ui.geometry.Offset(0.28f * w, 0.02f * hh), size = androidx.compose.ui.geometry.Size(0.44f * w, 0.34f * hh), style = androidx.compose.ui.graphics.drawscope.Stroke(1.5f * density))
+    val skin = Color(0xFFB47A4F)
+    val hair = Color(0xFF3B2214)
+    val shirt = Color(0xFF00AAAA)
+    val pants = Color(0xFF4040C8)
+    val shoes = Color(0xFF686868)
+
+    val boxes = listOf(
+        // Kepala: x 4..12, y 0..8, z 0..8 (8x8x8)
+        McBox(4f, 0f, 0f, 12f, 8f, 8f, skin, mcShade(skin, 0.72f), mcShade(skin, 1.16f)),
+        // Badan: x 4..12, y 8..20, z 0..4 (8x12x4)
+        McBox(4f, 8f, 0f, 12f, 20f, 4f, shirt, mcShade(shirt, 0.72f), mcShade(shirt, 1.16f)),
+        // Lengan kiri: x 0..4, y 8..20, z 0..4 (4x12x4)
+        McBox(0f, 8f, 0f, 4f, 20f, 4f, shirt, mcShade(shirt, 0.72f), mcShade(shirt, 1.16f)),
+        // Lengan kanan: x 12..16, y 8..20, z 0..4 (4x12x4)
+        McBox(12f, 8f, 0f, 16f, 20f, 4f, shirt, mcShade(shirt, 0.72f), mcShade(shirt, 1.16f)),
+        // Kaki kiri: x 4..8, y 20..32, z 0..4 (4x12x4)
+        McBox(4f, 20f, 0f, 8f, 32f, 4f, pants, mcShade(pants, 0.72f), mcShade(pants, 1.16f)),
+        // Kaki kanan: x 8..12, y 20..32, z 0..4 (4x12x4)
+        McBox(8f, 20f, 0f, 12f, 32f, 4f, pants, mcShade(pants, 0.72f), mcShade(pants, 1.16f)),
+    )
+
+    Canvas(Modifier.size(width = 74.dp, height = 136.dp)) {
+        // Proyeksi: x layar = x + 0.38*z ; y layar = y - 0.22*z.
+        // Rentang layar: x 0..19.04 ; y -1.98..32 (dari z maks 9 dan y 32).
+        val totalW = 19.04f
+        val totalH = 33.98f
+        val u = minOf(size.width / totalW, size.height / totalH)
+        val ox = (size.width - totalW * u) / 2f
+        val oy = (size.height - totalH * u) / 2f + 1.98f * u
+        fun p(x: Float, y: Float, z: Float): androidx.compose.ui.geometry.Offset =
+            androidx.compose.ui.geometry.Offset(ox + (x + 0.38f * z) * u, oy + (y - 0.22f * z) * u)
+        fun quad(a: androidx.compose.ui.geometry.Offset, b: androidx.compose.ui.geometry.Offset, c: androidx.compose.ui.geometry.Offset, d: androidx.compose.ui.geometry.Offset, col: Color) {
+            val path = androidx.compose.ui.graphics.Path().apply {
+                moveTo(a.x, a.y); lineTo(b.x, b.y); lineTo(c.x, c.y); lineTo(d.x, d.y); close()
+            }
+            drawPath(path, col)
+        }
+        fun rectFront(x: Float, y: Float, w: Float, h: Float, col: Color) {
+            drawRect(col, topLeft = p(x, y, 0f), size = androidx.compose.ui.geometry.Size(w * u, h * u))
+        }
+
+        // 1) Semua sisi kanan (tergelap) — digambar lebih dulu.
+        for (b in boxes) {
+            quad(p(b.maxX, b.minY, b.minZ), p(b.maxX, b.minY, b.maxZ), p(b.maxX, b.maxY, b.maxZ), p(b.maxX, b.maxY, b.minZ), b.faceSide)
+        }
+        // Sisi detail yang terlihat oleh proyeksi ini:
+        // lengan kanan bawah kulit (y 13..20), sepatu kaki kanan (y 30..32),
+        // telinga pada sisi kepala (y 4..6, z 3..5).
+        quad(p(16f, 13f, 0f), p(16f, 13f, 4f), p(16f, 20f, 4f), p(16f, 20f, 0f), mcShade(skin, 0.72f))
+        quad(p(12f, 30f, 0f), p(12f, 30f, 4f), p(12f, 32f, 4f), p(12f, 32f, 0f), mcShade(shoes, 0.72f))
+        quad(p(12f, 4f, 3f), p(12f, 4f, 5f), p(12f, 6f, 5f), p(12f, 6f, 3f), mcShade(skin, 0.88f))
+
+        // 2) Semua sisi atas (paling terang).
+        for (b in boxes) {
+            quad(p(b.minX, b.minY, b.minZ), p(b.maxX, b.minY, b.minZ), p(b.maxX, b.minY, b.maxZ), p(b.minX, b.minY, b.maxZ), b.faceTop)
+        }
+        // Lapisan rambut model asli (overlay diperbesar 0.5 piksel):
+        // kepala overlay x 3.5..12.5, y -0.5..8.5, z -0.5..8.5.
+        quad(p(3.5f, -0.5f, -0.5f), p(12.5f, -0.5f, -0.5f), p(12.5f, -0.5f, 8.5f), p(3.5f, -0.5f, 8.5f), mcShade(hair, 1.16f))
+        quad(p(12.5f, -0.5f, -0.5f), p(12.5f, -0.5f, 8.5f), p(12.5f, 1.5f, 8.5f), p(12.5f, 1.5f, -0.5f), mcShade(hair, 0.72f))
+        quad(p(12.5f, -0.5f, 7.5f), p(12.5f, -0.5f, 8.5f), p(12.5f, 8.5f, 8.5f), p(12.5f, 8.5f, 7.5f), mcShade(hair, 0.72f))
+
+        // 3) Semua wajah depan (paling terang kedua).
+        for (b in boxes) {
+            rectFront(b.minX, b.minY, b.maxX - b.minX, b.maxY - b.minY, b.faceFront)
+        }
+
+        // Wajah depan Steve standar, grid kepala x=4..12, y=0..8:
+        // rambut 2 baris atas penuh + 1 piksel sisi pada baris 3-4,
+        // mata (putih + iris ungu), hidung, mulut.
+        val eyeWhite = Color.White
+        val iris = Color(0xFF3A2F7A)
+        val mouthCol = Color(0xFF7A4A21)
+        fun px(x: Int, y: Int, col: Color) = rectFront(x.toFloat(), y.toFloat(), 1f, 1f, col)
+        for (x in 4..11) { px(x, 0, hair); px(x, 1, hair) }
+        px(4, 2, hair); px(11, 2, hair); px(4, 3, hair); px(11, 3, hair)
+        px(5, 4, eyeWhite); px(6, 4, iris); px(9, 4, eyeWhite); px(10, 4, iris)
+        px(7, 5, mcShade(skin, 0.88f)); px(8, 5, mcShade(skin, 0.88f))
+        px(7, 6, mouthCol); px(8, 6, mouthCol)
+
+        // Lengan: 5 piksel atas baju (y 8..13), bawahnya kulit (y 13..20).
+        for (x in 0..3) for (y in 13..19) px(x, y, skin)
+        for (x in 12..15) for (y in 13..19) px(x, y, skin)
+        // Kaki: celana y 20..30, sepatu abu-abu y 30..32 (2 piksel terbawah).
+        for (x in 4..7) for (y in 30..31) px(x, y, shoes)
+        for (x in 8..11) for (y in 30..31) px(x, y, shoes)
     }
 }
 
