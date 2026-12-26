@@ -15,6 +15,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.axel.launcher.core.memory.MemoryGuard
 import com.axel.launcher.feature.instance.Instance
+import com.axel.launcher.feature.minecraft.MojangClient
 import com.axel.launcher.feature.settings.GameSettings
 import com.axel.launcher.feature.settings.LaunchSettings
 import com.axel.launcher.feature.touchcontrol.OverlayFeature

@@ -214,3 +214,6 @@ Ini bagian terpenting — jangan lewati sebelum menulis kode launch.
 - Unduhan libraries Mojang kini mengenali library ber-classifier (`natives-linux`) format version.json modern, jadi status “natives linux” ✓ untuk MC 1.20+.
 - Panel Mainkan otomatis melengkapi file Mojang yang hilang (client/assets/libraries/natives) dan memasang runtime bawaan walau dibuka manual; tombol “🔧 Perbaiki file otomatis” tersedia bila file belum lengkap.
 - Fix kompilasi `AccountSkinLoader`.
+
+## 0.9.28 — Fix import MojangClient di panel Mainkan
+- Menambahkan import `MojangClient` yang hilang di `GameLaunchPanel.kt` (penyebab gagal kompilasi CI 0.9.27). Audit statis internal: import, tanda tangan fungsi, simbol JNI, dan keseimbangan kurung semua diverifikasi.
